@@ -1,5 +1,5 @@
 #!/bin/bash
-# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=3:ts=3:sts=3
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
 # changelog
 #  2021-05-02  :: Created
@@ -594,3 +594,52 @@ case $media_type in
 
    *) exit 1 ;;
 esac
+
+
+# commands that might be useful for getting CD/DVD/BD info:
+# blkid DEVICE
+#     $ blkid /dev/sr0
+#     /dev/sr0: UUID="2b1c742700000000" LABEL="SHREK" BLOCK_SIZE="2048" TYPE="udf"
+# udevadm info -q property -n DEVICE
+# udevadm will spit out a bajillion (or seventy something) properties.
+# Some of the particularly interesting/helpful ones are:
+#      DEVNAME=/dev/sr0
+#      ID_CDROM_MEDIA_CD=1  # if media is a CD
+#      ID_CDROM_MEDIA_DVD=1 # if media is a DVD
+#      ID_CDROM_MEDIA_???=1 # if media is a BD
+#      ID_FS_VOLUME_ID=SHREK
+#      ID_FS_UUID=2b1c742700000000
+#      ID_FS_UUID_ENC=2b1c742700000000
+#      ID_FS_VOLUME_SET_ID=2b1c7427
+#      ID_FS_LABEL=SHREK
+#      ID_FS_LABEL_ENC=SHREK
+#      ID_FS_LOGICAL_VOLUME_ID=SHREK
+#      ID_FS_VERSION=1.02
+#      ID_FS_TYPE=udf
+#      DEVLINKS=/dev/disk/by-path/pci-0000:00:14.0-usb-0:5:1.0-scsi-0:0:0:0 /dev/disk/by-uuid/2b1c742700000000 /dev/disk/by-path/pci-0000:00:14.0-usbv2-0:5:1.0-scsi-0:0:0:0 /dev/disk/by-id/usb-TSSTcorp_CDDVDW_SE-208GB_S16B6YMF800MLA-0:0 /dev/cdrom /dev/disk/by-diskseq/132 /dev/disk/by-label/SHREK
+# lsdvd DEVICE
+#   - sudo apt install lsdvd 
+#   - sudo apt install libdvd-pkg
+#   - sudo dpkg-reconfigure libdvd-pkg
+# udfinfo DEVICE
+#   - sudo apt install udftools
+# cd-discid
+# cd-info
+# - cd-info --no-device-info -A --no-header --no-ioctl
+# - sudo apt install libcdio-utils
+# discid
+# - discid DEVICE
+# - sudo apt install flactag
+
+# cdrdao might be good for a "raw" dump of CD data (and TOC).
+# - cdrdao read-cd --read-raw --read-subchan rw_raw tocfile
+# cdrecord might be good 
+# - cdrecord dev=/dev/sr0 -toc
+# - sudo apt wodim
+
+# MusicBrainz API: https://musicbrainz.org/doc/MusicBrainz_API
+# To lookup each track by it's isrc, iswc, or "discid". No idea what the discid is. Is it the MCN? Some other id?
+#
+# ISWC download: https://www.iswc.org/open-data
+#
+# IFPI. Not sure if there is a REST API. https://isrc.ifpi.org/search
