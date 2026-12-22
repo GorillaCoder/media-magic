@@ -25,11 +25,19 @@ in a set, as in by-vol/LABEL-2of4.
     HandBrake-<REZ>/           transcoded copies, one .mkv per movie or episode
 ~/DVDs/by-<idtype>/<id>        symlinks to the main copy, one folder per id type
 
+Before copying, 20 spots of the disc are read, and a badly damaged disc is
+refused (DVD_SKIP_CHECK=1 copies it anyway). Existing mounts are never trusted.
+A copy is deleted if the disc was swapped while it was being made.
+
 ~/DVDs/queue/<REZ>             titles waiting to be transcoded, one file per REZ,
                                one "label<TAB>title<TAB>seconds" line per title
 
 One transcode runs at a time, in the background. Before each one the queues are
 checked in order: MEDIUM first, then FULL, then LOW.
+A single transcoder does them, started when needed; its pid is in
+~/DVDs/queue/transcoder.pid. After each title it runs rip.sh again with exec, so
+the newest rip.sh does the next one.
+--status shows what is being copied, how far along it is, and the queue in order.
 
 Subtitles: FULL keeps every language, MEDIUM keeps English only, LOW has none.
 They are separate tracks, never burned in, default or forced. HandBrake misreads
@@ -37,17 +45,33 @@ the times of some discs' picture subtitles, so ffmpeg always copies those from
 bin/ instead. Closed captions come from HandBrake.
 
 ~/DVDs/jellyfin/Movies/TITLE (YEAR)/TITLE (YEAR).mkv         symlinks to the FULL
-    extras/Title NN.mkv                                      copies, following
-~/DVDs/jellyfin/Shows/TITLE (YEAR)/Season NN/TITLE SnnEnn.mkv  jellyfin's rules
+    extras/Title NN.mkv                                      copies, by its rules
+~/DVDs/jellyfin/Shows/TITLE (YEAR)/Season NN/TITLE SnnEnn NAME.mkv
+~/DVDs/jellyfin-medium/                    the same, with links to the MEDIUM copies
 
-Titles and years are looked up in Wikidata, which is open data. The result is in
-info/media.conf. To correct it use --choose, or edit it and run --jellyfin.
+What a disc holds (a movie, several movies, or episodes) is found in this order.
+All of these are open data:
+  1. TheDiscDb, by DVDMD5. It can also say what each title is.
+  2. Wikidata and TVmaze, by the name in the volume label. The kind whose length
+     fits the titles wins. TVmaze also has the names of episodes.
+  3. The lengths of the titles alone.
+If these do not say which episodes it holds, the names TVmaze has are looked for
+in the menus of the disc (dvdunauthor, tesseract). If it holds several unknown
+movies, their names are looked for there too, but only suggested in report.md.
+A database that can not be reached is left out, and report.md says so. If none
+can be, the name in the volume label is used, marked as not sure.
+The result is in info/media.conf. To correct it use --choose, or edit it and run
+--jellyfin. --choose LABEL name movie|show "NAME (YEAR)" needs no database.
 Links are made by jellyfin_dvd; another player gets its own function like it.
 
 Every title is guessed to be a movie, episode, extra, audio-only or skip, from
-its length and the season in the volume label. Audio-only extras are recognised
+those, its length and the season in the volume label. Audio-only extras are recognised
 by a frozen picture. A title can also be chosen to be a trailer.
 
+    info/known.tsv             what TheDiscDb says each title is, if anything
+    info/found.tsv             what Wikidata and TVmaze found for the name
+    info/menu.tsv              the text in the menus, if it was needed
+    info/unreachable           the databases the last lookup could not reach
     info/guess.tsv             what rip.sh guessed, and why
     info/choices.tsv           what the user chose instead. Never overwritten.
     info/titles.tsv            the titles to transcode, made from those two
