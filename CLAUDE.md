@@ -1,5 +1,9 @@
 # media-magic
 
+## Responses
+ 
+Use ASD-STE100, Simplified Technical English, when you respond.
+
 ## DVDs
 
 Implemented in `rip.sh`, which carries the same text as a comment.
@@ -46,6 +50,7 @@ bin/ instead. Closed captions come from HandBrake.
 
 ~/DVDs/jellyfin/Movies/TITLE (YEAR)/TITLE (YEAR).mkv         symlinks to the FULL
     extras/Title NN.mkv                                      copies, by its rules
+    TITLE (YEAR) - partN.mkv, extras/Extra N-NN.mkv          a movie on several discs
 ~/DVDs/jellyfin/Shows/TITLE (YEAR)/Season NN/TITLE SnnEnn NAME.mkv
 ~/DVDs/jellyfin-medium/                    the same, with links to the MEDIUM copies
 
@@ -82,10 +87,25 @@ Folders are named <transcoder>-<REZ> so other transcoders can be added later.
 Everything is mkv. Content is H.265; low quality resolutions are AV1.
 
   FULL:   as high quality as possible. H.265, original audio (AC3 etc.) kept.
-  MEDIUM: target 500MB for a 2 hour movie. 10 bit H.265 at source resolution,
-          letterbox bars cropped, primary audio track only, AAC 128kbps.
-          Raise crf and use preset slow only if that shrinks it significantly.
+  MEDIUM: a compromise: no size target. 10 bit H.265 at source resolution,
+          crf 28, preset medium, one pass. Letterbox bars cropped, primary
+          audio track only, AAC 128kbps.
   LOW:    target 100MB for a 2 hour movie, for phones. AV1, --maxHeight 360,
           48kbps Opus, 2 pass average bitrate (-b) instead of crf.
 
 ```
+
+## Permissions
+
+Claude may run read-only commands without asking:
+
+- Commands that only read files under ~/Projects/media-magic, ~/DVDs and ~/CDs,
+  such as grep, awk, sed (without -i), cat, ls, find, du, ffprobe, mediainfo.
+- Commands that only check the state of the system and its devices, such as ps,
+  pgrep, journalctl, wodim, findmnt, udevadm info, lsblk, df, uptime, and
+  rip.sh --status.
+- Reading the disc in the drive (lsdvd, dd, ffprobe and the like), but not while
+  a copy is running or a disc is being swapped.
+
+Anything that changes a file, starts or stops a process, or changes the drive
+(eject, mount) still needs asking first.

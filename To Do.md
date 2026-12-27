@@ -78,9 +78,73 @@ It runs 10.11.8, set in `~/Services/jellyfin-linuxserver/compose.yaml`.
 
 - How far along the current encode is, as a percentage. `rip.sh` now throws away
   the progress that HandBrake prints, so it would have to be kept somewhere.
-- Which encode it is on. If a MEDIUM copy comes out too big, it is encoded again
-  more slowly (the .partial.small.mkv), and the percentage starts over.
 - When the current title, and the whole queue, should finish, from the speed so
   far and the lengths of the titles waiting.
 - CDs being ripped. It only shows DVDs now.
 
+## Keep the Iron Man extra
+
+Title 2 of Iron Man (2008), `DVDID:e58d0bbd538c3b3a`, is a 24 minute extra
+(probably a featurette). rip.sh skipped it, as less than half as long as the
+film. Find its name, then keep it:
+
+    rip.sh --choose DVDID:e58d0bbd538c3b3a title 2 extra "NAME"
+
+## Tasks that know their version (CDs and DVDs)
+
+Each stage of a rip should be a task with its own marker, so that a retry redoes
+only what failed, and a changed or new task is redone on every disc without
+redoing the rest. Today the markers (`.done`, or a file that exists) say a stage
+was done, but not by which version of the code.
+
+- One marker per task holding its version, e.g. `info/.done-ids` containing `2`.
+  A task runs when its marker is missing or older than the version in the code.
+  Bump the version when the task changes.
+- Dependencies between tasks, so redoing one redoes those that use its result:
+  new ids mean looking the disc up again.
+- Tasks that work from the copy in `bin/` must not need the disc. Several ids
+  (DVDID, DVDMD5, volume number) can be read from `bin/`, so a new id type need
+  not wait for the disc.
+- Fix `info/.done`: once it exists `vars.sh` is never written again, so discs
+  already ripped never get a new id type.
+- Resume a failed copy file by file: keep the VOBs already complete, copy only
+  the rest. Now vobcopy starts the whole copy again.
+- Running tasks in parallel gains little: one drive, and one encode at a time on
+  purpose. Perhaps the database lookups.
+
+## Queue CD processing after the copy
+
+Now `rip_cd` does everything in the foreground: after the disc is copied to
+`flac-cd/` and ejected, it splits the tracks, tags them with beets and links
+them for Jellyfin before it waits for the next disc. Only the copy needs the
+disc, so the rest could go to a queue, as DVD transcoding does, and the next CD
+could be loaded at once.
+
+- Queue each CD after `flac-cd/.done`, and let a background worker do the rest,
+  like the DVD transcoder (single worker, pid file, exec itself after each job).
+- Perhaps break it into subtasks with their own queues and priority, as DVDs
+  have MEDIUM, FULL and LOW: split tracks, tag, Jellyfin links, later other
+  formats (e.g. a lossy copy for phones).
+- `beet import --autotag` asks questions, so it runs in the foreground, as its
+  own queue: the background worker adds each split CD to a beet import queue.
+  The user runs a task, e.g. `rip.sh --process-beet-import-queue`, that imports
+  the queued CDs one after another, in the terminal. The user can stop it
+  whenever they wish; the rest stays queued. A CD leaves this queue only when
+  its import is done, and then goes on to the Jellyfin queue (later perhaps
+  others).
+- Show the CD queue in `rip.sh --status` (already in the status report item).
+- Tie in with "Tasks that know their version" above: each subtask a versioned
+  task.
+
+## Keep the user's own details of a DVD (like more.tags for CDs)
+
+- A file in info/, e.g. `info/more.tags`, that rip.sh reads but never writes.
+  The user puts details there that no database gives, e.g. the season, the
+  first episode, the year or the name.
+- The user can also add any other tag, with any name. rip.sh keeps each one,
+  and later code can use it (e.g. for the Jellyfin .nfo files).
+- These details override media.conf. Now `--choose search` makes a new
+  media.conf, and this removes a season that the user set.
+- `--choose season N` and the like could write to this file, as
+  `--choose title` writes to choices.tsv.
+- Use the same format for CDs and DVDs, if possible.
