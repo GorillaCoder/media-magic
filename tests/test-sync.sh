@@ -124,3 +124,5 @@ check "fix kept fff and ggg"     '[[ -d "$S/by-label/DVDID:fff" && -d "$S/by-lab
 
 echo; echo "passed $ok, failed $bad"
 (( bad == 0 ))
+
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4

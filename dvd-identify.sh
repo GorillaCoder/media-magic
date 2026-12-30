@@ -1,9 +1,7 @@
 #!/bin/bash
-# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
 # dvd-identify.sh: what a DVD holds: databases, title guesses, menus, media.conf, --choose.
-# Sourced by dvd-utils.sh. It only defines settings and functions: sourcing it starts
-# nothing.
+# An include file that only defines settings and functions, and is not itself executed.
 
 # The season number in a volume label such as SHOW_S2_D1, if there is one.
 function label_season {
@@ -23,12 +21,14 @@ function classify_titles {
             for (j = 1; j <= n; j++) { d = len[i] / 60 - a[j]; if (d < 0) d = -d; if (d < best) best = d }
             return best
         }
-        function skip(i, reason) { type[i] = "skip"; why[i] = reason }
+        function set(i, t, reason) { type[i] = t; why[i] = reason }
+        function skip(i, reason) { set(i, "skip", reason) }
         END {
             for (i = 1; i <= NR; i++) {
                 if (len[i] > len[best]) best = i
                 if (len[i] < min) skip(i, "shorter than " min / 60 " minutes")
-                else if (len[i] >= 4200 && len[i] in seen) skip(i, "same length as title " seen[len[i]] ", probably the same movie")
+                else if (len[i] >= 4200 && len[i] in seen)
+                    skip(i, "same length as title " seen[len[i]] ", probably the same movie")
                 else { seen[len[i]] = id[i]; n++; sum += len[i]; if (len[i] > len[top]) top = i }
             }
             if (!n) { type[best] = ""; n = 1; top = best }
@@ -43,22 +43,24 @@ function classify_titles {
             }
             # Two titles of similar length, shorter than a movie: episodes.
             for (i = 1; i <= NR; i++) for (j = 1; j < i; j++)
-                if (!type[i] && !type[j] && len[i] < 4200 && len[j] < 4200 && len[i] > len[j] * .9 && len[i] < len[j] * 1.1) similar = 1
+                if (!type[i] && !type[j] && len[i] < 4200 && len[j] < 4200 &&
+                    len[i] > len[j] * .9 && len[i] < len[j] * 1.1) similar = 1
             for (i = 1; i <= NR; i++) if (!type[i]) {
-                if (season != "")                                  { type[i] = "episode"; why[i] = "the volume label has a season number" }
-                else if (kind == "show")                           { type[i] = "episode"; why[i] = ENVIRON["reason"] }
-                else if (kind == "movie" && i == main)             { type[i] = "movie";   why[i] = ENVIRON["reason"] }
-                else if (kind == "" && kept > 1 && (similar || len[main] < 4200)) { type[i] = "episode"; why[i] = "one of " kept " long titles" }
-                else if (i == main)                                { type[i] = "movie";   why[i] = "the longest title" }
-                else if (len[i] >= 4200)                           { type[i] = "movie";   why[i] = "long enough to be another movie" }
-                else                                               { type[i] = "extra";   why[i] = "much shorter than the movie, title " id[main] }
+                if (season != "")                       set(i, "episode", "the volume label has a season number")
+                else if (kind == "show")                set(i, "episode", ENVIRON["reason"])
+                else if (kind == "movie" && i == main)  set(i, "movie", ENVIRON["reason"])
+                else if (kind == "" && kept > 1 && (similar || len[main] < 4200))
+                                                        set(i, "episode", "one of " kept " long titles")
+                else if (i == main)                     set(i, "movie", "the longest title")
+                else if (len[i] >= 4200)                set(i, "movie", "long enough to be another movie")
+                else                                    set(i, "extra", "much shorter than the movie, title " id[main])
             }
             for (i = 1; i <= NR; i++) print id[i], len[i], type[i], why[i] more[i]
         }'
 }
 
-# Print how much of a title, in percent, shows a frozen picture. Looks only at
-# key frames of the copy in bin/, so it takes seconds and does not need the disc.
+# Print how much of a title, in percent, shows a frozen picture. Looks only at key frames of the copy in bin/, so it
+# takes seconds and does not need the disc.
 function frozen_percent {
     ffmpeg -hide_banner -nostdin -skip_frame nokey -f dvdvideo -title "$1" -i "$WORK_FOLDER/bin/$DVD_ID" \
         -map 0:v:0 -vf freezedetect=n=-50dB:d=10 -f null - 2>&1 | grep -oE 'freeze_(start|duration): [0-9.]+' \
@@ -88,9 +90,9 @@ function unreachable {
     return 0
 }
 
-# Look a disc up by its DVDMD5 in TheDiscDb, which is open data. Prints what each
-# title holds: title, seconds, type, season, episode, movie or show, its year, its
-# imdb id, name. Unknown fields are "-". Prints nothing if it lacks the disc.
+# Look a disc up by its DVDMD5 in TheDiscDb, which is open data. Prints what each title holds: title, seconds, type,
+# season, episode, movie or show, its year, its imdb id, name. Unknown fields are "-". Prints nothing if it lacks the
+# disc.
 function lookup_disc {
     local json query
     [[ "$1" =~ ^[0-9a-fA-F]{32}$ ]] || return 0
@@ -112,19 +114,21 @@ function lookup_disc {
         | group_by(.title)[] | (map(select(.same)) + .)[0]
         | ({MainMovie: "movie", Episode: "episode", Trailer: "trailer"}[.item.type // ""] // "extra") as $type
         | (if .same or $type != "movie" or $movies == 1 then .work else {title: .item.title} end) as $work
-        | [.title, .seconds, $type, .item.season, .item.episode, $work.title, $work.year, $work.externalids.imdb, .item.title]
+        | [.title, .seconds, $type, .item.season, .item.episode,
+           $work.title, $work.year, $work.externalids.imdb, .item.title]
         | map(if . == null or . == "" then "-" else tostring end) | @tsv' <<<"$json"
 }
 
-# Search Wikidata and TVmaze, which are open data, for a name. Prints what was
-# found, best first: kind (movie or show), title, year, minutes, imdb id. Uses
-# whichever of them can be reached, and fails only if neither can.
+# Search Wikidata and TVmaze, which are open data, for a name. Prints what was found, best first: kind (movie or show),
+# title, year, minutes, imdb id. Uses whichever of them can be reached, and fails only if neither can.
 function lookup_name {
     local found json reached shows
     [[ -n "${1// }" ]] || return 0
     if found="$(lookup_title "$1")"; then reached=1; else found=; unreachable Wikidata; fi
     if json="$(curl -sSf -m 60 -A "$AGENT" -G https://api.tvmaze.com/search/shows --data-urlencode "q=$1")"; then
-        shows="$(jq -r '.[].show | ["show", .name, (.premiered // "")[:4], .averageRuntime // .runtime // "", .externals.imdb // ""] | @tsv' <<<"$json")" \
+        shows="$(jq -r '.[].show
+                | ["show", .name, (.premiered // "")[:4], .averageRuntime // .runtime // "", .externals.imdb // ""]
+                | @tsv' <<<"$json")" \
             && reached=1
     else
         unreachable TVmaze
@@ -133,10 +137,15 @@ function lookup_name {
     # Wikidata seldom knows how long episodes are, and lacks some shows.
     name="$1" gawk -F'\t' -v OFS='\t' "$PLAIN"'
         $1 == "" { next }
-        FILENAME == ARGV[1] { row[++n] = $0; title[n] = $2; key[n] = $2 $3; imdb[n] = $5; if ($5 != "") minutes[$5] = $4; next }
+        FILENAME == ARGV[1] {
+            row[++n] = $0; title[n] = $2; key[n] = $2 $3; imdb[n] = $5; if ($5 != "") minutes[$5] = $4; next
+        }
         { if ($1 == "show" && $4 == "" && $5 in minutes) $4 = minutes[$5]; seen[$5]; seen[$2 $3]; print }
-        END { for (i = 1; i <= n; i++)
-            if (!(key[i] in seen) && !(imdb[i] != "" && imdb[i] in seen) && plain(title[i], 1) == plain(ENVIRON["name"], 1)) print row[i] }' \
+        END {
+            for (i = 1; i <= n; i++)
+                if (!(key[i] in seen) && !(imdb[i] != "" && imdb[i] in seen) &&
+                    plain(title[i], 1) == plain(ENVIRON["name"], 1)) print row[i]
+        }' \
         <(echo "$shows") <(echo "$found")
 }
 
@@ -145,11 +154,12 @@ function dvd_rows {
     local json="$WORK_FOLDER/info/titles.json"
     lsdvd -x -Oj "$WORK_FOLDER/bin/$DVD_ID" >"$json" 2>/dev/null
     jq -r 'def list: map(.langcode // "?") | join(" ") | if . == "" then "none" else . end;
-           .track[] | [.ix, .length, (.chapter // [] | length), (.audio // [] | list), (.subp // [] | list)] | @tsv' "$json"
+           .track[] | [.ix, .length, (.chapter // [] | length), (.audio // [] | list), (.subp // [] | list)] | @tsv' \
+        "$json"
 }
 
-# Pick the movie with the given name and length, in seconds, from the output of
-# lookup_name. Prints its year, imdb id and title.
+# Pick the movie with the given name and length, in seconds, from the output of lookup_name. Prints its year, imdb id
+# and title.
 function movie_match {
     name="$1" gawk -F'\t' -v minutes="$((${2%.*} / 60))" "$PLAIN"'
         !done && $1 == "movie" && $3 != "" && plain($2, 1) == plain(ENVIRON["name"], 1) {
@@ -161,8 +171,8 @@ function movie_match {
         }'
 }
 
-# TheDiscDb can lack the year of a movie on a disc with several. Copy the lines of
-# lookup_disc, adding the year and imdb id of a movie with that name and length.
+# TheDiscDb can lack the year of a movie on a disc with several. Copy the lines of lookup_disc, adding the year and imdb
+# id of a movie with that name and length.
 function add_years {
     local title seconds type season episode work year imdb name match
     while IFS=$'\t' read -r title seconds type season episode work year imdb name; do
@@ -170,14 +180,14 @@ function add_years {
             match="$(lookup_name "$work" | movie_match "$work" "$seconds")"
             [[ -n "$match" ]] && read -r year imdb match <<<"$match"
         fi
-        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$title" "$seconds" "$type" "$season" "$episode" "$work" "$year" "$imdb" "$name"
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "$title" "$seconds" "$type" "$season" "$episode" "$work" "$year" "$imdb" "$name"
     done
 }
 
-# Look the selected disc up, by its id and then by its name, or only by the given
-# name. Writes info/known.tsv (see lookup_disc), info/found.tsv (see lookup_name)
-# and info/name. If that fails, nothing is changed. Either way, info/unreachable
-# lists the databases that could not be reached, if any.
+# Look the selected disc up, by its id and then by its name, or only by the given name. Writes info/known.tsv (see
+# lookup_disc), info/found.tsv (see lookup_name) and info/name. If that fails, nothing is changed. Either way,
+# info/unreachable lists the databases that could not be reached, if any.
 function lookup_dvd {
     local found have_known=1 info="$WORK_FOLDER/info" known name="${1:-$(label_name "$ID_VOL")}" rv=0
     local UNREACHABLE="$info/unreachable.new"
@@ -207,9 +217,8 @@ function lookup_dvd_by {
     echo "$name" >"$info/name"
 }
 
-# Decide if a disc holds a movie or a show, by comparing the lengths of its long
-# titles, in seconds, with what was found for its name. Prints kind, minutes and
-# reason, or nothing if neither fits, or both do.
+# Decide if a disc holds a movie or a show, by comparing the lengths of its long titles, in seconds, with what was found
+# for its name. Prints kind, minutes and reason, or nothing if neither fits, or both do.
 function disc_kind {
     name="$1" gawk -F'\t' -v OFS='\x1f' -v lengths="$2" "$PLAIN"'
         function movie_fits(list,   a, n, i, j, d) {
@@ -239,13 +248,14 @@ function disc_kind {
             }
             if (!movies == !shows) exit
             split(row[movies ? movie : show], f, "\t")
-            if (movies) print "movie", f[4], "as long as the movie \"" f[2] "\"" (f[3] == "" ? "" : " (" f[3] ")")
-            else        print "show",  "",   "as long as an episode of the show \"" f[2] "\"" (f[3] == "" ? "" : " (" f[3] ")")
+            what = "\"" f[2] "\"" (f[3] == "" ? "" : " (" f[3] ")")
+            if (movies) print "movie", f[4], "as long as the movie " what
+            else        print "show",  "",   "as long as an episode of the show " what
         }' "$WORK_FOLDER/info/found.tsv"
 }
 
-# Write info/guess.tsv: title, seconds, type, reason, chapters, audio, subtitles.
-# Uses what lookup_dvd found, if anything, and otherwise only the lengths.
+# Write info/guess.tsv: title, seconds, type, reason, chapters, audio, subtitles. Uses what lookup_dvd found, if
+# anything, and otherwise only the lengths.
 function guess_titles {
     local info="$WORK_FOLDER/info" kind lengths minutes more reason rows season seconds title type why
     touch "$info/guess.new"
@@ -257,14 +267,19 @@ function guess_titles {
     fi
     [[ -n "$rows" ]] && classify_titles "$season" "$kind" "$minutes" "$reason" <<<"$rows" \
         | gawk -F'\t' -v OFS='\t' '
-            FILENAME == ARGV[1] { known = 1; type[$1] = $3; name[$1] = $9; code[$1] = $3 == "episode" ? ", season " $4 " episode " $5 : ""; next }
+            FILENAME == ARGV[1] {
+                known = 1; type[$1] = $3; name[$1] = $9; code[$1] = $3 == "episode" ? ", season " $4 " episode " $5 : ""
+                next
+            }
             known && ($1 + 0) in type {
                 t = type[$1 + 0]; says = "TheDiscDb knows this disc: " t " \"" name[$1 + 0] "\"" code[$1 + 0]
                 # Short or minor titles stay skipped, but now have a name.
                 if ($3 == "skip" && t !~ /^(movie|episode)$/) $4 = $4 ". " says
                 else { $3 = t; $4 = says }
             }
-            known && !(($1 + 0) in type) && $3 != "skip" { $3 = "extra"; $4 = "TheDiscDb knows this disc, but does not say what this title is" }
+            known && !(($1 + 0) in type) && $3 != "skip" {
+                $3 = "extra"; $4 = "TheDiscDb knows this disc, but does not say what this title is"
+            }
             { print }' <(cat "$info/known.tsv" 2>/dev/null) - \
         | while IFS=$'\t' read -r title seconds type why more; do
             if [[ "$type" == extra ]] && (( $(frozen_percent "$title" "$seconds") >= 90 )); then
@@ -277,8 +292,8 @@ function guess_titles {
     write_titles
 }
 
-# Print the titles with any choices applied: title, seconds, type, reason,
-# chapters, audio, subtitles, name. The name is "-" unless the user gave one.
+# Print the titles with any choices applied: title, seconds, type, reason, chapters, audio, subtitles, name. The name is
+# "-" unless the user gave one.
 function dvd_titles {
     touch "$WORK_FOLDER/info/choices.tsv"
     gawk -F'\t' -v OFS='\t' 'FILENAME == ARGV[1] { type[$1] = $2; name[$1] = $3; next }
@@ -287,15 +302,14 @@ function dvd_titles {
         "$WORK_FOLDER/info/choices.tsv" "$WORK_FOLDER/info/guess.tsv"
 }
 
-# Write info/titles.tsv, the titles to transcode, from the guesses and choices.
-# Trailers are not transcoded.
+# Write info/titles.tsv, the titles to transcode, from the guesses and choices. Trailers are not transcoded.
 function write_titles {
     dvd_titles | gawk -F'\t' -v OFS='\t' '$3 !~ /^(skip|trailer)$/ { print $1, $2 }' >"$WORK_FOLDER/info/titles.tsv"
 }
 
 # lookup_title NAME   Search Wikidata for movies and shows. Prints lines of
-# kind<TAB>title<TAB>year<TAB>minutes[,minutes...]<TAB>imdb id, best match first.
-# A full text search: the faster prefix search does not find "Mr. Deeds" for
+# kind<TAB>title<TAB>year<TAB>minutes[,minutes...]<TAB>imdb id, best match first. A full text search: the faster prefix
+# search does not find "Mr. Deeds" for
 # "mr deeds", and labels have no punctuation.
 function lookup_title {
     local name="${1//[^[:alnum:] ]/ }" json
@@ -319,9 +333,8 @@ SPARQL
     jq -r '.results.bindings[] | [.kind, .itemLabel, .year, .minutes, .imdbid | .value // ""] | @tsv' <<<"$json"
 }
 
-# Read the text in the menus of the selected disc, into info/menu.tsv: the title
-# that the buttons of a menu page play, or "-" if none or several, and its text
-# with "|" between lines. Menu text is a picture, so expect mistakes in it.
+# Read the text in the menus of the selected disc, into info/menu.tsv: the title that the buttons of a menu page play,
+# or "-" if none or several, and its text with "|" between lines. Menu text is a picture, so expect mistakes in it.
 function read_menu {
     local info="$WORK_FOLDER/info" tool
     [[ -f "$info/menu.tsv" ]] && return
@@ -344,8 +357,8 @@ function read_menu {
         done
         timeout 600 nice dvdunauthor ../disc </dev/null >"$LOGDIR/menu.log" 2>&1
         [[ -s dvdauthor.xml ]] || exit 1
-        # Print each page that has buttons, and the title they play. A menu numbers
-        # the titles within its own title set, except the menu of the whole disc.
+        # Print each page that has buttons, and the title they play. A menu numbers the titles within its own title set,
+        # except the menu of the whole disc.
         gawk -v OFS='\t' '
             FILENAME == ARGV[1] { global[$2, $3] = $1; next }
             /<vmgm>/             { set = 0 }
@@ -364,17 +377,19 @@ function read_menu {
             <(jq -r '.track[] | "\(.ix) \(.vts) \(.ttn)"' "$info/titles.json") dvdauthor.xml | head -80 \
             | while IFS=$'\t' read -r page title; do
                 nice ffmpeg -hide_banner -nostdin -v error -y -i "$page" -frames:v 1 \
-                    -vf 'scale=2160:1440:flags=lanczos,format=gray' page.png 2>>"$LOGDIR/menu.log" || continue
-                text="$(timeout 60 nice tesseract page.png - --psm 11 2>/dev/null | tr '\t' ' ' | grep '[[:alnum:]]' | paste -sd'|')"
+                    -vf 'scale=2160:1440:flags=lanczos,format=gray' page.png 2>>"$LOGDIR/menu.log" \
+                    || continue
+                text="$(timeout 60 nice tesseract page.png - --psm 11 2>/dev/null \
+                    | tr '\t' ' ' | grep '[[:alnum:]]' | paste -sd'|')"
                 [[ -n "$text" ]] && printf '%s\t%s\n' "$title" "$text"
             done | gawk '!seen[$0]++' >"$info/menu.new"
         mv "$info/menu.new" "$info/menu.tsv"
     )
 }
 
-# Find which episodes a disc holds by looking for their names in its menu. Takes
-# the file of episode_names, the season if known, and the episode titles in order.
-# Prints season, first episode, and how many names were found, if that is clear.
+# Find which episodes a disc holds by looking for their names in its menu. Takes the file of episode_names, the season
+# if known, and the episode titles in order. Prints season, first episode, and how many names were found, if that is
+# clear.
 function menu_episodes {
     gawk -F'\t' -v season="$2" -v titles="$3" '
         function words(s) { s = tolower(s); gsub(/\x27/, "", s); gsub(/[^[:alnum:]]+/, " ", s); return " " s " " }
@@ -395,15 +410,16 @@ function menu_episodes {
                     t = title[i] + 0
                     if (named(name[k[1], k[2] + i - 1], t in text ? text[t] : text["-"])) { found++; own += t in text }
                 }
-                if (found > best) { second = best; best = found; best_own = own; at = key } else if (found > second) second = found
+                if (found > best) { second = best; best = found; best_own = own; at = key }
+                else if (found > second) second = found
             }
             if (!best || best == second || best < n * .6 || (best < 2 && !(n == 1 && best_own))) exit
             split(at, k, SUBSEP); print k[1], k[2], best
         }' "$WORK_FOLDER/info/menu.tsv" "$1"
 }
 
-# Find the names of the movies on a disc with several, by searching for the text
-# in its menu. Writes info/menu-movies.tsv: title, name and year. Only suggestions.
+# Find the names of the movies on a disc with several, by searching for the text in its menu. Writes
+# info/menu-movies.tsv: title, name and year. Only suggestions.
 function menu_movies {
     local info="$WORK_FOLDER/info" page line found title seconds match
     while IFS=$'\t' read -r page line; do
@@ -417,18 +433,26 @@ function menu_movies {
         # Each line, and each two lines that may be one name, but not the usual buttons.
         function add(s) {
             gsub(/[^[:alnum:]\x27&:,. -]/, " ", s); gsub(/ +/, " ", s); gsub(/^ | $/, "", s)
-            if (s ~ /[[:alpha:]][[:alpha:]][[:alpha:]]/ && s !~ usual && !(($1, tolower(s)) in seen) && n < 24) { seen[$1, tolower(s)]; n++; print $1, s }
+            if (s ~ /[[:alpha:]][[:alpha:]][[:alpha:]]/ && s !~ usual && !(($1, tolower(s)) in seen) && n < 24) {
+                seen[$1, tolower(s)]; n++; print $1, s
+            }
         }
-        BEGIN { IGNORECASE = 1
-            usual = "^(play|start|scenes?|chapters?|main|menu|previous|next|back|languages?|audio|subtitles?|special|bonus|features?|trailers?|set ?up|options|select(ion|ions)?|movies?|the|film|english|spanish|french|espa.ol|fran.ais|on|off| )+$" }
-        { m = split($2, line, "|"); for (i = 1; i <= m; i++) { add(line[i]); if (i < m) add(line[i] " " line[i + 1]) } }' "$info/menu.tsv") \
+        BEGIN {
+            IGNORECASE = 1
+            usual = "^(play|start|scenes?|chapters?|main|menu|previous|next|back|languages?|audio|subtitles?|" \
+                "special|bonus|features?|trailers?|set ?up|options|select(ion|ions)?|movies?|the|film|" \
+                "english|spanish|french|espa.ol|fran.ais|on|off| )+$"
+        }
+        {
+            m = split($2, line, "|")
+            for (i = 1; i <= m; i++) { add(line[i]); if (i < m) add(line[i] " " line[i + 1]) }
+        }' "$info/menu.tsv") \
         | sort -u >"$info/menu-movies.new"
     mv "$info/menu-movies.new" "$info/menu-movies.tsv"
 }
 
-# Guess what a disc is from its volume label, title lengths and Wikidata, and
-# write info/media.conf. A match is used only if it has the same name and, for
-# movies, about the same length, and no other match comes close. Otherwise the
+# Guess what a disc is from its volume label, title lengths and Wikidata, and write info/media.conf. A match is used
+# only if it has the same name and, for movies, about the same length, and no other match comes close. Otherwise the
 # candidates are listed in media.conf for a human to choose from.
 function create_media_conf {
     local conf="$1" discdb episode first found imdb info="$WORK_FOLDER/info" kind=movie known_name known_season
@@ -438,7 +462,8 @@ function create_media_conf {
             guess_titles || return 1
         else
             # Best effort: the name in the label, marked as not sure.
-            echo "Title lookup failed, using the name in the volume label. To try again: $TROGNAME.sh --choose $DVD_LABEL search"
+            echo "Title lookup failed, using the name in the volume label." \
+                 "To try again: $TROGNAME.sh --choose $DVD_LABEL search"
             offline=1
         fi
     fi
@@ -449,7 +474,8 @@ function create_media_conf {
     if [[ -s "$info/known.tsv" ]]; then
         # The first episode, or else the longest movie.
         IFS=$'\t' read -r known_title seconds type season episode title year imdb known_name < <(
-            sort -t$'\t' -k3,3 -k2,2nr "$info/known.tsv" | gawk -F'\t' '$3 == "episode" { if (!e || $1 < e) { e = $1; line = $0 } }
+            sort -t$'\t' -k3,3 -k2,2nr "$info/known.tsv" \
+                | gawk -F'\t' '$3 == "episode" { if (!e || $1 < e) { e = $1; line = $0 } }
                 $3 == "movie" && !e && !m++ { line = $0 } END { print line }')
         kind=movie discdb=1 why="TheDiscDb knows this disc by its DVDMD5"
         if [[ "$type" == episode ]]; then kind=show; else main="$known_title"; fi
@@ -461,7 +487,8 @@ function create_media_conf {
         [[ "$imdb" == - ]] && imdb=
     else
         dvd_titles | cut -f3 | grep -qx episode && kind=show
-        lengths="$(dvd_titles | gawk -F'\t' -v kind=$kind '$3 == (kind == "show" ? "episode" : "movie") { printf "%s ", $2 }')"
+        lengths="$(dvd_titles \
+            | gawk -F'\t' -v kind=$kind '$3 == (kind == "show" ? "episode" : "movie") { printf "%s ", $2 }')"
         found="$(cat "$info/found.tsv" 2>/dev/null)"
         # Try the exact name first, then without The, A or An: labels often lack it.
         for loose in 0 1; do
@@ -533,7 +560,9 @@ function create_media_conf {
         echo "FIRST_EPISODE=$first"
         echo "# 1: use the movies and episodes in known.tsv, from TheDiscDb, instead."
         echo "DISCDB=$discdb"
-        [[ -n "$found" ]] && printf '\n# Found in Wikidata and TVmaze: kind, title, year, minutes, imdb id\n' && sed 's/^/#   /' <<<"$found"
+        [[ -n "$found" ]] \
+            && printf '\n# Found in Wikidata and TVmaze: kind, title, year, minutes, imdb id\n' \
+            && sed 's/^/#   /' <<<"$found"
     } >"$conf"
     return 0
 }
@@ -556,7 +585,9 @@ function choose_dvd {
             [[ "$value" == @(movie|show) && -n "${type// }" ]] \
                 || { echo "Usage: $TROGNAME.sh --choose LABEL name movie|show \"NAME (YEAR)\""; return 1; }
             # No lookup: this must work when no database can be reached.
-            [[ -f "$conf" ]] || echo "# What this disc is. Edit it, then run: rip.sh --jellyfin $label" >"$conf" || return 1
+            [[ -f "$conf" ]] \
+                || echo "# What this disc is. Edit it, then run: rip.sh --jellyfin $label" >"$conf" \
+                || return 1
             name="$type" type=
             [[ "$name" =~ ^(.*[^ ])\ *\(([0-9]{4})\)$ ]] && name="${BASH_REMATCH[1]}" type="${BASH_REMATCH[2]}"
             set_media KIND  "$value"
@@ -573,8 +604,10 @@ function choose_dvd {
             [[ "$type" == @(movie|episode|extra|audio-only|trailer|skip) ]] \
                 || { echo "Not a type: $type. Use movie, episode, extra, audio-only, trailer or skip."; return 1; }
             name="$(tr -d '\\/:*?"<>|\t\n' <<<"$name")"
-            { gawk -F'\t' -v t="$value" '$1 "" != t' "$info/choices.tsv"; printf '%s\t%s\t%s\n' "$value" "$type" "$name"; } \
-                >"$info/choices.new" && mv "$info/choices.new" "$info/choices.tsv" || return 1
+            {
+                gawk -F'\t' -v t="$value" '$1 "" != t' "$info/choices.tsv"
+                printf '%s\t%s\t%s\n' "$value" "$type" "$name"
+            } >"$info/choices.new" && mv "$info/choices.new" "$info/choices.tsv" || return 1
             write_titles
             [[ "$type" == movie   ]] && set_media KIND movie
             [[ "$type" == episode ]] && set_media KIND show
@@ -610,9 +643,12 @@ function choose_dvd {
             # The part of a movie on several discs. 0: the whole movie.
             [[ "$value" =~ ^[0-9]+$ ]] || { echo "Not a number: $value"; return 1; }
             if (( 10#$value )); then set_media PART "$((10#$value))"; else set_media PART ""; fi ;;
-        *)  echo "Usage: $TROGNAME.sh --choose LABEL title N TYPE [NAME] | match N | search [NAME] | name movie|show \"NAME (YEAR)\" | season N | first-episode N | part N"
+        *)  echo "Usage: $TROGNAME.sh --choose LABEL title N TYPE [NAME] | match N | search [NAME] |" \
+                 "name movie|show \"NAME (YEAR)\" | season N | first-episode N | part N"
             return 1 ;;
     esac
     jellyfin_dvds "$label"
     echo "Done. See $info/report.md"
 }
+
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4

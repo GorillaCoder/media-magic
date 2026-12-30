@@ -1,5 +1,4 @@
 #!/bin/bash
-# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
 # test-guard.sh: source this first in every test, before any code of media-magic.
 # It keeps a test away from the real ~/DVDs, ~/CDs, the config and the server:
@@ -10,8 +9,8 @@
 #     folder is larger than TEST_MAX_MB. Call it after sourcing the code, and
 #     after each step.
 #
-# TEST_ROOT must not be a tmpfs: a tmpfs is memory, and a test that goes wrong
-# can fill it until the OOM killer stops other programs.
+# TEST_ROOT must not be a tmpfs: a tmpfs is memory, and a test that goes wrong may fill it until the OOM killer stops
+# some program(s).
 
 TEST_ROOT="${TEST_ROOT:-/var/tmp/claude-media-magic}"
 TEST_MAX_MB="${TEST_MAX_MB:-100}"
@@ -38,3 +37,5 @@ function guard_check {
 
 # The test removes its folder when it ends, unless TEST_KEEP=1.
 trap '[[ "${TEST_KEEP:-}" == 1 ]] || rm -rf -- "$T"' EXIT
+
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4

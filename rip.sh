@@ -1,10 +1,8 @@
 #!/bin/bash
-# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
-# rip.sh: the main driver. Waits for a disc and rips it. The rest is in the files
-# sourced below.
+# rip.sh: the main driver. Waits for a disc and rips it. The rest is in the files sourced below.
 
-#════════════════════════════════════════════════════╡ Run check ╞═══════════════════════════════════════════════════════
+#════════════════════════════════════════════════════╡ Run check ╞══════════════════════════════════════════════════════
 
 # Are we root? Better not be!
 if [[ $(id -u) -eq 0 ]] ; then
@@ -12,27 +10,27 @@ if [[ $(id -u) -eq 0 ]] ; then
    exit 1
 fi
 
-#═══════════════════════════════════════════════════╡ Global Vars ╞══════════════════════════════════════════════════════
+#═══════════════════════════════════════════════════╡ Global Vars ╞═════════════════════════════════════════════════════
 
 export TROGDIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" ; pwd )"
 export TROGNAME="$(basename "${BASH_SOURCE[0]%.*}")"
 
-#───────────────────────────────────────────────────( media  folders )─────────────────────────────────────────────────────
+#───────────────────────────────────────────────────( media  folders )──────────────────────────────────────────────────
 
 if [[ -z "$HOME" ]]; then
     echo 2>&1 "$HOME must be set"
     exit 1
 fi
 
-#───────────────────────────────────────────────────( sourced files )─────────────────────────────────────────────────────
+#───────────────────────────────────────────────────( sourced files )───────────────────────────────────────────────────
 
 source "$TROGDIR/rip-utils.sh"       # settings, config file, and drive logic for any disc
 source "$TROGDIR/cd-copy.sh"         # CDs
-source "$TROGDIR/dvd-utils.sh"       # DVDs: ids, status, report; it sources dvd-identify.sh and dvd-jellyfin.sh
+source "$TROGDIR/dvd-utils.sh"       # DVDs: ids, status, report, and damage
 source "$TROGDIR/dvd-copy.sh"        # DVDs: copying the disc
 source "$TROGDIR/dvd-transcode.sh"   # DVDs: transcoding, and the background transcoder
 
-#───────────────────────────────────────────────────( data folders )─────────────────────────────────────────────────────
+#───────────────────────────────────────────────────( data folders )────────────────────────────────────────────────────
 # Media directories
 
 for MEDIA_PATH in "${media_paths[@]}"; do
@@ -58,7 +56,7 @@ echo CDS="$CDS"
 echo DVDS="$DVDS"
 echo -n "media_paths: "; for kind in "${!media_paths[@]}"; do echo -n "$kind=${media_paths[$kind]} "; done; echo; echo
 
-#════════════════════════════════════════════════╡ Setup and Cleanup ╞═══════════════════════════════════════════════════
+#════════════════════════════════════════════════╡ Setup and Cleanup ╞══════════════════════════════════════════════════
 
 trap 'cleanup $?' EXIT INT
 
@@ -89,16 +87,16 @@ function already_ripped {
      :
 #    debug "Checking if CD is in database"
 #    debug "grep [${disc_id}] [$DATAFILE]"
-# 
+#
 #    local id_row=$(grep $disc_id "$DATAFILE")
 #    [[ -z "$id_row"  ]] && {
 #       debug "Not found in database"
 #       return 1
 #    }
-#    
+#
 #    read -r cd_type id path <<< "$id_row"
 #    debug "FOUND IN DATABASE: $id_row"
-#    
+#
 #    # Sets global var of $FOUND_PATH, so we may access from the `case` statement,
 #    # or later use in the script to auto-start the media.
 #    declare -g FOUND_PATH=$path
@@ -107,8 +105,7 @@ function already_ripped {
 
 #═══════════════════════════════════╡ BEGIN ╞═══════════════════════════════════
 #─────────────────────────────────( argparse )──────────────────────────────────
-# Couple quick helper options for viewing status and navigating to the specified
-# directories a little more quickly:
+# Couple quick helper options for viewing status and navigating to the specified directories a little more quickly:
 if [[ $# -gt 0 ]] ; then
    case $1 in
       -h | --help)
@@ -196,7 +193,7 @@ while true ; do
     # Wait until the DVD/CD is actually mounted and readable.
     #
     # If we can successfully use `wodim` to read info from the CD/DVD, it's loaded.
-    # Ref: https://linux.die.net/man/2/wodim 
+    # Ref: https://linux.die.net/man/2/wodim
     #
     # `wodim` seems to fully pause execution (if a disk is inserted) until we can proceed.
     DEVICE=$(echo /dev/sr?)
@@ -296,3 +293,5 @@ echo INFO=\"$INFO\"
 done
 
 exit $?
+
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4

@@ -1,31 +1,27 @@
 #!/bin/bash
-# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
 # dvd-damage.sh: the blocks that could not be read when a DVD was copied, and
 # the titles they damage.
-# Sourced by dvd-utils.sh. It only defines settings and functions: sourcing it
-# starts nothing.
+# An include file that only defines settings and functions, and is not itself executed.
 #
-# dvdbackup skips a block it can not read, and leaves zeros in its place. Its log
-# names each area it skipped. They are kept in
+# dvdbackup skips a block it can not read, and leaves zeros in its place. Its log names each area it skipped. They are
+# kept in
 #
 #     info/skipped.tsv   FILE<TAB>FIRST<TAB>LAST<TAB>WHO, one line per area
 #
 # FILE is VIDEO_TS (the main menus), VTS_nn_0 (the menus of title set nn) or
-# VTS_nn_1 (the titles of set nn). Blocks count from the start of that .VOB; the
-# parts VTS_nn_1.VOB, VTS_nn_2.VOB... count as one file. WHO is the titles that
-# play the area, "menu", or "-" if nothing plays it: copy protection puts blocks
-# that can not be read where no player goes.
-# A title plays an area if libdvdnav, which follows the commands of the disc as a
-# player does, plays a cell that holds it. A cell that is only listed in a program
-# chain does not count. If libdvdnav can not play the title, every listed cell
-# counts.
+# VTS_nn_1 (the titles of set nn). Blocks count from the start of that .VOB; the parts VTS_nn_1.VOB, VTS_nn_2.VOB...
+# count as one file. WHO is the titles that play the area, "menu", or "-" if nothing plays it: copy protection puts
+# blocks that can not be read where no player goes.
+# A title plays an area if libdvdnav, which follows the commands of the disc as a player does, plays a cell that holds
+# it. A cell that is only listed in a program chain does not count. If libdvdnav can not play the title, every listed
+# cell counts.
 #
 #     info/damage.tsv    TITLE<TAB>BLOCKS<TAB>OF<TAB>PERCENT<TAB>AT<TAB>SECONDS
 #
-# One line per damaged title: the blocks lost, of how many blocks it plays, where
-# the first damage is (seconds into the title), and about how many seconds are
-# lost. The file is there only while a title is damaged, so it marks damaged discs.
+# One line per damaged title: the blocks lost, of how many blocks it plays, where the first damage is (seconds into the
+# title), and about how many seconds are lost. The file is there only while a title is damaged, so it marks damaged
+# discs.
 
 DVD_DAMAGE_MAIN=2    # percent: a movie or episode more damaged is not transcoded
 DVD_DAMAGE_OTHER=3   # percent: the same for any other title
@@ -52,8 +48,8 @@ function dvdbackup_skipped {
             cmd | getline size; close(cmd)
             return int(size / 2048)
         }
-        # Blocks of a title count from the start of VTS_nn_1.VOB. A number smaller
-        # than the parts before it counts from the start of its own part.
+        # Blocks of a title count from the start of VTS_nn_1.VOB. A number smaller than the parts before it counts from
+        # the start of its own part.
         function place(file, block,   i, before) {
             if (file !~ /^VTS_[0-9][0-9]_[1-9]\.VOB$/) return block
             for (i = 1; i < substr(file, 8, 1); i++) before += blocks(substr(file, 1, 7) i ".VOB")
@@ -118,9 +114,8 @@ function dvd_title_cells {
     done
 }
 
-# Print the cells that libdvdnav plays for a title of the copy, in order: PGC CELL.
-# The last line is "end", or "stopped" if it stopped with an error: ffmpeg does
-# that on some discs that players play well. Fails if it plays no cell at all.
+# Print the cells that libdvdnav plays for a title of the copy, in order: PGC CELL. The last line is "end", or "stopped"
+# if it stopped with an error: ffmpeg does that on some discs that players play well. Fails if it plays no cell at all.
 # played_cells TITLE
 function played_cells {
     local cells
@@ -133,8 +128,8 @@ function played_cells {
         exit "${PIPESTATUS[0]}")" && [[ -n "$cells" ]] && echo "$cells"
 }
 
-# Print the cells a title plays: PGC CELL. Those libdvdnav played, and if it
-# stopped early, every listed cell after the last one it reached.
+# Print the cells a title plays: PGC CELL. Those libdvdnav played, and if it stopped early, every listed cell after the
+# last one it reached.
 # title_cells TITLE CELLS   CELLS is what dvd_title_cells printed.
 function title_cells {
     local played
@@ -153,9 +148,8 @@ function title_cells {
         END { if (stopped) for (i = from ? from : 1; i <= n; i++) print listed[i] }' <(echo "$played") <(echo "$2")
 }
 
-# Find the titles that the skipped areas damage. Reads the areas (FILE FIRST LAST)
-# on stdin, and writes info/skipped.tsv and info/damage.tsv, or deletes them if
-# there is nothing to put in them.
+# Find the titles that the skipped areas damage. Reads the areas (FILE FIRST LAST) on stdin, and writes info/skipped.tsv
+# and info/damage.tsv, or deletes them if there is nothing to put in them.
 function find_damage {
     local areas cells info="$WORK_FOLDER/info" played title
     areas="$(gawk 'NF >= 3 { print $1, $2, $3 }')"
@@ -247,9 +241,8 @@ function copy_blocks {
     done
 }
 
-# Compare the damaged areas of a title set with what dvdbackup skipped when it
-# read the set again. Prints "copy FILE FIRST LAST" for what it read now, and
-# "keep FILE FIRST LAST" for what it still could not read. Areas of other title
+# Compare the damaged areas of a title set with what dvdbackup skipped when it read the set again. Prints "copy FILE
+# FIRST LAST" for what it read now, and "keep FILE FIRST LAST" for what it still could not read. Areas of other title
 # sets, menus, and areas that nothing plays are kept as they are.
 # repaired_areas VTS_nn_1 NEW_SKIPPED <SKIPPED.TSV
 function repaired_areas {
@@ -267,3 +260,5 @@ function repaired_areas {
             if (from <= $3) print "copy", $1, from, $3
         }' <(printf '%s\n' "$2") -
 }
+
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4

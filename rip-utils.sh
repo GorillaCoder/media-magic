@@ -1,9 +1,7 @@
 #!/bin/bash
-# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
 # rip-utils.sh: settings, the config file, and drive logic for any kind of disc.
-# Sourced by rip.sh. It only defines settings and functions: sourcing it starts
-# nothing.
+# An include file that only defines settings and functions, and is not itself executed.
 
 _debug=true
 
@@ -12,7 +10,7 @@ export CDS="${CDS:-$HOME/CDs}"
 export DVDS="${DVDS:-$HOME/DVDs}"
 declare -A media_paths=(cd "$CDS" dvd "$DVDS")
 
-#───────────────────────────────────────────────────( config folders )─────────────────────────────────────────────────────
+#───────────────────────────────────────────────────( config folders )──────────────────────────────────────────────────
 
 CONFIG_FILE="${CONFIG_FILE:-$HOME/.config/media-magic/config}"
 
@@ -52,8 +50,7 @@ function cleanup {
 }
 
 #────────────────────────────────( load config )────────────────────────────────
-# Shifted a few of the variables to a config file, for easier editing on the
-# user end:
+# Shifted a few of the variables to a config file, for easier editing on the user end:
 if [[ -e "${CONFIG_FILE}" ]]; then
     source "${CONFIG_FILE}"
 fi
@@ -95,8 +92,8 @@ function disc_present {
     udevadm info -n "$DEVICE" -q property 2>/dev/null | grep -q '^ID_CDROM_MEDIA=1'
 }
 
-# Print something that identifies the disc really in the drive: its size and a
-# hash of its volume descriptors, read from the disc itself and not from a cache.
+# Print something that identifies the disc really in the drive: its size and a hash of its volume descriptors, read from
+# the disc itself and not from a cache.
 function disc_fingerprint {
     (
         set -o pipefail
@@ -105,10 +102,12 @@ function disc_fingerprint {
     )
 }
 
-# Eject the disc. If that fails, wait until it is taken out by hand, so that the
-# same disc is not tried over and over.
+# Eject the disc.
+# If that fails, wait until it is taken out by hand, so that the same disc is not tried over and over.
 function eject_dvd {
     eject "$DEVICE" && return
     echo "Can not eject $DEVICE, something is using it. Please take the disc out."
     while disc_present; do sleep 5; done
 }
+
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4

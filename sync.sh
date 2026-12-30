@@ -1,5 +1,4 @@
 #!/bin/bash
-# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
 # sync.sh: upload the DVDs copied on this ripping box to the home server.
 #
@@ -8,13 +7,12 @@
 #                                                    this ripping box
 #   sync.sh --remote-report-on-issues >fix.sh        a script to fix the server
 #
-# LABEL is a disc's folder name in by-label, such as DVDID:2b2bcab9e7e9485d.
-# Without one, every disc on this ripping box whose copy is done is uploaded.
+# LABEL is a disc's folder name in by-label, such as DVDID:2b2bcab9e7e9485d. Without one, every disc on this ripping box
+# whose copy is done is uploaded.
 #
-# A ripping box is a computer that copies and transcodes discs. There can be
-# several. Each uploads the discs it holds, one disc at a time, never all of
-# ~/DVDs at once: a disc that was uploaded and then removed from the ripping box
-# stays on the server, and so do the discs of other ripping boxes.
+# A ripping box is a computer that copies and transcodes discs. There can be several. Each uploads the discs it holds,
+# one disc at a time, never all of ~/DVDs at once: a disc that was uploaded and then removed from the ripping box stays
+# on the server, and so do the discs of other ripping boxes.
 # The ripping box that holds a disc owns it: its copy replaces the server's copy.
 #
 #   by-label/DVDID:<id>/   mirrored with rsync --delete. Unchanged files are not
@@ -25,18 +23,15 @@
 #                          link path another disc has on the server is left to
 #                          it, and reported.
 #
-# Only a disc whose copy is done (bin/.done) is uploaded. queue/, work-*/ and the
-# files Jellyfin writes beside the links are not: they belong to the ripping box.
+# Only a disc whose copy is done (bin/.done) is uploaded. queue/, work-*/ and the files Jellyfin writes beside the links
+# are not: they belong to the ripping box.
 #
-# --remove-local-after-upload also removes from this ripping box each disc the
-# server now has the same, once nothing of it waits to be transcoded, it is not
-# being copied or transcoded, and none of its titles is damaged (a damaged disc
-# can be inserted again, and needs bin/ for that). Files Jellyfin wrote beside
-# its links (.nfo, trickplay) are left.
+# --remove-local-after-upload also removes from this ripping box each disc the server now has the same, once nothing of
+# it waits to be transcoded, it is not being copied or transcoded, and none of its titles is damaged (a damaged disc can
+# be inserted again, and needs bin/ for that). Files Jellyfin wrote beside its links (.nfo, trickplay) are left.
 #
-# --remote-report-on-issues writes a bash script: for each issue on the server,
-# comments that describe it, then the commands that fix it, if there are any.
-# Read it, delete what is not to be done, and run it.
+# --remote-report-on-issues writes a bash script: for each issue on the server, comments that describe it, then the
+# commands that fix it, if there are any. Read it, delete what is not to be done, and run it.
 #
 # Settings, in ~/.config/media-magic/config (the config of rip.sh):
 #   DVD_UPLOAD       where ~/DVDs goes: host:path, or a local path.
@@ -52,8 +47,8 @@ DVD_UPLOAD_SSH="${DVD_UPLOAD_SSH:-ssh}"
 
 #──────────────────────────────( on the server )───────────────────────────────
 
-# Print one line for a disc: LABEL DONE VOL DVDMD5 NAME TITLES, tab separated.
-# DONE is 1 if the copy is done. TITLES are those to transcode: 1,2,5.
+# Print one line for a disc: LABEL DONE VOL DVDMD5 NAME TITLES, tab separated. DONE is 1 if the copy is done. TITLES are
+# those to transcode: 1,2,5.
 function dvd_summary {
     local ids info="$DVDS/by-label/$1/info"
     ids="$( (source "$info/vars.sh"; printf '%s\t%s' "$ID_VOL" "$ID_DVDMD5") 2>/dev/null)"
@@ -67,8 +62,8 @@ function dvd_summaries {
     for d in "$DVDS"/by-label/*/; do d="${d%/}"; dvd_summary "${d##*/}"; done
 }
 
-# Print the files Jellyfin wrote beside a media link that is gone: NAME.nfo,
-# NAME.trickplay, NAME-thumb.jpg, whose NAME.mkv is not there.
+# Print the files Jellyfin wrote beside a media link that is gone: NAME.nfo, NAME.trickplay, NAME-thumb.jpg, whose
+# NAME.mkv is not there.
 function jellyfin_orphans {
     local b f
     (
@@ -339,3 +334,5 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         report) report_issues ;;
     esac
 fi
+
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4

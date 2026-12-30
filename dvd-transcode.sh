@@ -1,10 +1,8 @@
 #!/bin/bash
-# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
-# dvd-transcode.sh: transcoding DVDs, and the queue.
-# Sourced by rip.sh, it only defines settings and functions. Run by itself, it is
-# the background transcoder: it loads what it needs, transcodes the next queued
-# title, then runs itself again with exec, so each title is done by the newest code.
+# dvd-transcode.sh: queue DVDs, and transcode them in the background.
+# Iterates by calling itself via exec (functional in spirit), so any change to the code is used.
+# Source it to define its settings and functions, or run it to transcode.
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     # Started by rip.sh, which exports these, so report.md names rip.sh.
@@ -24,8 +22,8 @@ function check_length {
 }
 
 # add_subtitles FILE TITLE SECONDS LANGUAGE|all
-# Replace the picture subtitles in an encoded FILE with the ones on the disc.
-# HandBrake gets the times of some wrong ("invalid PTS" in its log).
+# Replace the picture subtitles in an encoded FILE with the ones on the disc. HandBrake gets the times of some wrong
+# ("invalid PTS" in its log).
 function add_subtitles {
     local file="$1" title="$2" seconds="$3" lang="$4" new="${1%.mkv}.subs.mkv" index codec disc
     local maps=(-map 0:v -map 0:a)
@@ -34,8 +32,9 @@ function add_subtitles {
         [[ "$codec" == dvd_subtitle ]] || maps+=(-map "0:$index")
     done < <(ffprobe -v error -select_streams s -show_entries stream=index,codec_name -of csv=p=0 "$file")
     # The wanted subtitles on the disc, by language.
-    disc="$(ffprobe -v error -f dvdvideo -title "$title" -select_streams s -show_entries stream=index:stream_tags=language \
-        -of csv=p=0 "$WORK_FOLDER/bin/$DVD_ID" 2>>"$LOGDIR/subtitles.log")" || return 1
+    disc="$(ffprobe -v error -f dvdvideo -title "$title" -select_streams s \
+        -show_entries stream=index:stream_tags=language -of csv=p=0 \
+        "$WORK_FOLDER/bin/$DVD_ID" 2>>"$LOGDIR/subtitles.log")" || return 1
     while IFS=, read -r index codec; do
         [[ -n "$index" && ( "$lang" == all || "$codec" == "$lang" ) ]] && maps+=(-map "1:$index")
     done <<<"$disc"
@@ -84,9 +83,9 @@ function encode_LOW {
         --crop-mode auto --first-audio -E opus -B 48 --mixdown stereo
 }
 
-# The queue is one text file per resolution in $DVDS/queue. Each line is one
-# title to encode: label<TAB>title<TAB>seconds. A line stays in its file until
-# the encode ends, so an interrupted encode is started again by the next run.
+# The queue is one text file per resolution in $DVDS/queue. Each line is one title to encode:
+# label<TAB>title<TAB>seconds. A line stays in its file until the encode ends, so an interrupted encode is started again
+# by the next run.
 
 # Change a queue file safely while the ripper and the transcoder both use it.
 # queue_edit add|remove REZ LINE
@@ -102,8 +101,7 @@ function queue_edit {
     ) 8>"$DVDS/queue/.lock"
 }
 
-# Queue every title of a by-label folder that is not transcoded yet, unless it is
-# more damaged than its limit.
+# Queue every title of a by-label folder that is not transcoded yet, unless it is more damaged than its limit.
 function queue_dvd {
     local label="$1" rez seconds title type
     local -A types=()
@@ -144,11 +142,11 @@ function transcode_title {
         echo "FAILED: $out, see $LOGDIR/handbrake.log"
         return 1
     fi
-    # A subtitle problem is not worth repeating hours of encoding for. Leave a
-    # marker for the report instead.
+    # A subtitle problem is not worth repeating hours of encoding for. Leave a marker for the report instead.
     bad_subs="$WORK_FOLDER/info/bad-subtitles-$rez-$title"
     rm -f "$bad_subs"
-    if [[ -n "${DVD_SUBTITLES[$rez]}" ]] && ! add_subtitles "$partial" "$title" "$seconds" "${DVD_SUBTITLES[$rez]}"; then
+    if [[ -n "${DVD_SUBTITLES[$rez]}" ]] \
+        && ! add_subtitles "$partial" "$title" "$seconds" "${DVD_SUBTITLES[$rez]}"; then
         echo "WARNING: subtitles may be wrong in $out, see $LOGDIR/subtitles.log"
         : >"$bad_subs"
     fi
@@ -156,9 +154,8 @@ function transcode_title {
     [[ -z "$(jellyfin_folders "$rez")" ]] || jellyfin_dvd "$label" || true
 }
 
-# Queue the given labels, or everything unfinished, and make sure the
-# transcoder is running. Failed titles leave the queue; run --transcode to try
-# them again.
+# Queue the given labels, or everything unfinished, and make sure the transcoder is running. Failed titles leave the
+# queue; run --transcode to try them again.
 function transcode_dvds {
     local label rv=0
     mkdir -p "$DVDS/queue"
@@ -174,26 +171,25 @@ function transcode_dvds {
     return $rv
 }
 
-# One transcoder works through the queues, in the background. Its pid is in
-# $DVDS/queue/transcoder.pid while it runs.
+# One transcoder works through the queues, in the background. Its pid is in $DVDS/queue/transcoder.pid while it runs.
 TRANSCODER_PID_FILE="$DVDS/queue/transcoder.pid"
 
-# Is the transcoder running? The pid must still be a dvd-transcode.sh, or a
-# transcoder started by an older rip.sh (rip.sh --transcoder), not a reused one.
+# Is the transcoder running? The pid must still be a dvd-transcode.sh, or a transcoder started by an older rip.sh
+# (rip.sh --transcoder), not a reused one.
 function transcoder_running {
     local pid
     pid="$(cat "$TRANSCODER_PID_FILE" 2>/dev/null)" && [[ "$pid" =~ ^[0-9]+$ ]] || return 1
     tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -qE -- '/dvd-transcode\.sh|\.sh --transcoder'
 }
 
-# Start the transcoder, unless it is running. The queue lock makes this safe
-# against a transcoder that is just deciding to stop.
+# Start the transcoder, unless it is running. The queue lock makes this safe against a transcoder that is just deciding
+# to stop.
 function start_transcoder {
     (
         flock 8 || exit 1
         transcoder_running && exit 0
-        # A background job of a script is not a process group leader, so setsid
-        # does not fork, and $! is the transcoder itself.
+        # A background job of a script is not a process group leader, so setsid does not fork, and $! is the transcoder
+        # itself.
         setsid "$TROGDIR/dvd-transcode.sh" </dev/null >>"$DVDS/queue/transcoder.log" 2>&1 8>&- 9>&- &
         echo $! >"$TRANSCODER_PID_FILE"
     ) 8>"$DVDS/queue/.lock"
@@ -207,13 +203,12 @@ function transcoder_files_ok {
     done
 }
 
-# The transcoder: encode the next queued title, then start dvd-transcode.sh
-# again with exec, so each title is done by the newest code. Stops when the queues
-# are empty. Started by start_transcoder, never by hand.
+# The transcoder: encode the next queued title, then start dvd-transcode.sh again with exec, so each title is done by
+# the newest code. Stops when the queues are empty. Started by start_transcoder, never by hand.
 function transcoder {
     local job rez label title seconds
-    # The lock is inherited across exec, so keep it rather than reopen it, which
-    # would let it go. Old style transcoders (one per disc) use it too.
+    # The lock is inherited across exec, so keep it rather than reopen it, which would let it go. Old style transcoders
+    # (one per disc) use it too.
     [[ -e /proc/$$/fd/9 ]] || exec 9>"$DVDS/queue/.transcode.lock"
     flock 9
     while :; do
@@ -253,3 +248,5 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     transcoder
     exit $?
 fi
+
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4

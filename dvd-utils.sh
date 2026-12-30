@@ -1,11 +1,11 @@
 #!/bin/bash
-# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
-# dvd-utils.sh: DVD settings, ids, status and report.md. Also sources dvd-identify.sh,
-# dvd-jellyfin.sh and dvd-damage.sh, so whoever sources this one has all of the DVD
-# logic but copying and transcoding.
-# Sourced by rip.sh and dvd-transcode.sh. It only defines settings and functions: sourcing it starts
-# nothing.
+# dvd-utils.sh: DVD settings, ids, status and report.md.
+#
+# Sources dvd-identify.sh, dvd-jellyfin.sh and dvd-damage.sh.
+# A file that sources this one also gets the settings and functions of those files.
+#
+# An include file that only defines settings and functions, and is not itself executed.
 
 #──────────────────────────────────( get ids )──────────────────────────────────
 
@@ -24,13 +24,11 @@ function get_dvd_id {
    # Title: 09, Length: 00:00:10.233 Chapters: 02, Cells: 02, Audio streams: 01, Subpictures: 00
    # Longest track: 01
    #
-   # This should be a portable solution, as it only depends on reading the
-   # length of every track in the DVD. Should we switch off `lsdvd`, there are
-   # certainly other utilities that can provide title length to yield the same
-   # result.
+   # This should be a portable solution, as it only depends on reading the length of every track in the DVD. Should we
+   # switch off `lsdvd`, there are certainly other utilities that can provide title length to yield the same result.
    #
-   # Lengths should be in HH:MM:SS format, stripping (not rounding) trailing
-   # miliseconds, with non-digit characters removed. Example transformation:
+   # Lengths should be in HH:MM:SS format, stripping (not rounding) trailing miliseconds, with non-digit characters
+   # removed. Example transformation:
    #     02:08:09.266  =>  020809
    #     00:03:57.000  =>  000357
    #     00:06:03.333  =>  000603
@@ -65,8 +63,7 @@ function get_dvd_id {
 #   VSID:   volume set id.
 #   POS:    point of sale code from the disc header. Usually empty.
 #
-# The volume number (2of4) is not an id. It only tells apart the names of discs
-# in a set, as in by-vol/LABEL-2of4.
+# The volume number (2of4) is not an id. It only tells apart the names of discs in a set, as in by-vol/LABEL-2of4.
 #
 # ~/DVDs/by-label/DVDID:<id>/    the main copy
 #     info/                      ids (vars.sh), tool output, report.md
@@ -75,18 +72,18 @@ function get_dvd_id {
 #     HandBrake-<REZ>/           transcoded copies, one .mkv per movie or episode
 # ~/DVDs/by-<idtype>/<id>        symlinks to the main copy, one folder per id type
 #
-# Before copying, 20 spots of the disc are read, and a badly damaged disc is
-# refused (DVD_SKIP_CHECK=1 copies it anyway). Existing mounts are never trusted.
-# A copy is deleted if the disc was swapped while it was being made.
+# Before copying, 20 spots of the disc are read, and a badly damaged disc is refused (DVD_SKIP_CHECK=1 copies it
+# anyway). Existing mounts are never trusted. A copy is deleted if the disc was swapped while it was being made.
 # A copy is refused if a NAV pack in it is not at the block number it holds.
 #
-# dvdbackup skips a block it can not read, and leaves zeros in its place. Copy
-# protection puts such blocks where no player goes, so a skipped area is damage
-# only if libdvdnav plays it. A movie or episode more than 2% damaged
-# (DVD_DAMAGE_MAIN), or another title more than 3% (DVD_DAMAGE_OTHER), is not
-# transcoded. Insert a damaged disc again, cleaned, or another copy of it, and
-# its damaged title sets are read again: the blocks read now replace the zeros,
-# and the titles that change are transcoded again.
+# dvdbackup must be the fixed build in ~/bin (~/repositories-3rd-party/dvdbackup, branch media-magic). Debian's 0.4.2-5
+# writes blocks in the wrong place after a skip in VTS_nn_2.VOB and later, ends a file short, and can loop forever.
+#
+# dvdbackup skips a block it can not read, and leaves zeros in its place. Copy protection puts such blocks where no
+# player goes, so a skipped area is damage only if libdvdnav plays it. A movie or episode more than 2% damaged
+# (DVD_DAMAGE_MAIN), or another title more than 3% (DVD_DAMAGE_OTHER), is not transcoded. Insert a damaged disc again,
+# cleaned, or another copy of it, and its damaged title sets are read again: the blocks read now replace the zeros, and
+# the titles that change are transcoded again.
 #
 #     info/skipped.tsv           the areas dvdbackup skipped, and what plays them
 #     info/damage.tsv            the damaged titles. Only there while there are any.
@@ -96,17 +93,15 @@ function get_dvd_id {
 # ~/DVDs/queue/<REZ>             titles waiting to be transcoded, one file per REZ,
 #                                one "label<TAB>title<TAB>seconds" line per title
 #
-# One transcode runs at a time, in the background. Before each one the queues are
-# checked in order: MEDIUM first, then FULL, then LOW.
-# A single transcoder does them, started when needed; its pid is in
-# ~/DVDs/queue/transcoder.pid. It is dvd-transcode.sh, which after each title runs
-# itself again with exec, so the newest code does the next one.
+# One transcode runs at a time, in the background. Before each one the queues are checked in order: MEDIUM first, then
+# FULL, then LOW.
+# A single transcoder does them, started when needed; its pid is in ~/DVDs/queue/transcoder.pid. It is dvd-transcode.sh,
+# which after each title runs itself again with exec, so the newest code does the next one.
 # --status shows what is being copied, how far along it is, and the queue in order.
 #
 # Subtitles: FULL keeps every language, MEDIUM keeps English only, LOW has none.
-# They are separate tracks, never burned in, default or forced. HandBrake misreads
-# the times of some discs' picture subtitles, so ffmpeg always copies those from
-# bin/ instead. Closed captions come from HandBrake.
+# They are separate tracks, never burned in, default or forced. HandBrake misreads the times of some discs' picture
+# subtitles, so ffmpeg always copies those from bin/ instead. Closed captions come from HandBrake.
 #
 # ~/DVDs/jellyfin/Movies/TITLE (YEAR)/TITLE (YEAR).mkv         symlinks to the FULL
 #     extras/Title NN.mkv                                      copies, by its rules
@@ -120,19 +115,18 @@ function get_dvd_id {
 #   2. Wikidata and TVmaze, by the name in the volume label. The kind whose length
 #      fits the titles wins. TVmaze also has the names of episodes.
 #   3. The lengths of the titles alone.
-# If these do not say which episodes it holds, the names TVmaze has are looked for
-# in the menus of the disc (dvdunauthor, tesseract). If it holds several unknown
-# movies, their names are looked for there too, but only suggested in report.md.
-# A database that can not be reached is left out, and report.md says so. If none
-# can be, the name in the volume label is used, marked as not sure.
-# The result is in info/media.conf. To correct it use --choose, or edit it and run
-# --jellyfin. --choose LABEL name movie|show "NAME (YEAR)" needs no database.
-# Links are made by jellyfin_dvd; another player gets its own function like it.
+# If these do not say which episodes it holds, the names TVmaze has are looked for in the menus of the disc
+# (dvdunauthor, tesseract). If it holds several unknown movies, their names are looked for there too, but only suggested
+# in report.md.
+# A database that can not be reached is left out, and report.md says so. If none can be, the name in the volume label is
+# used, marked as not sure.
+# The result is in info/media.conf. To correct it use --choose, or edit it and run --jellyfin. --choose LABEL name
+# movie|show "NAME (YEAR)" needs no database. Links are made by jellyfin_dvd; another player gets its own function like
+# it.
 #
-# Every title is guessed to be a movie, episode, extra, audio-only or skip, from
-# those, its length and the season in the volume label. Audio-only extras are recognised
-# by a frozen picture. A title can also be chosen to be a trailer. Trailers and
-# skipped titles are not transcoded.
+# Every title is guessed to be a movie, episode, extra, audio-only or skip, from those, its length and the season in the
+# volume label. Audio-only extras are recognised by a frozen picture. A title can also be chosen to be a trailer.
+# Trailers and skipped titles are not transcoded.
 #
 #     info/known.tsv             what TheDiscDb says each title is, if anything
 #     info/found.tsv             what Wikidata and TVmaze found for the name
@@ -144,8 +138,8 @@ function get_dvd_id {
 #     info/report.md             the decisions, the reasons, any problems, and the
 #                                rip.sh --choose commands to decide otherwise
 #
-# Folders are named <transcoder>-<REZ> so other transcoders can be added later.
-# Everything is mkv. Content is H.265; low quality resolutions are AV1.
+# Folders are named <transcoder>-<REZ> so other transcoders can be added later. Everything is mkv. Content is H.265; low
+# quality resolutions are AV1.
 #
 #   FULL:   as high quality as possible. H.265, original audio (AC3 etc.) kept.
 #   MEDIUM: a compromise: no size target. 10 bit H.265 at source resolution,
@@ -175,8 +169,8 @@ function little_endian {
     done
 }
 
-# Print the CRC64 disc id (Windows IDvdInfo2::GetDiscID) of the DVD mounted at
-# $1. File times are part of the hash, so only use it on a disc, not on a copy.
+# Print the CRC64 disc id (Windows IDvdInfo2::GetDiscID) of the DVD mounted at $1. File times are part of the hash, so
+# only use it on a disc, not on a copy.
 function get_dvd_crc64 {
     local dir="$1/VIDEO_TS" name ctime size byte i bit crc=-1
     local -a table
@@ -209,8 +203,8 @@ function get_dvd_crc64 {
     printf '%016x\n' "$crc"
 }
 
-# Print the POS (point of sale) code of the DVD at $1, if it has one: 8 bytes in
-# the disc header, printed as text if possible, otherwise as hex.
+# Print the POS (point of sale) code of the DVD at $1, if it has one: 8 bytes in the disc header, printed as text if
+# possible, otherwise as hex.
 function get_dvd_pos {
     local LC_ALL=C ifo="$1/VIDEO_TS/VIDEO_TS.IFO" hex text
     hex="$(od -An -v -tx1 -j 96 -N 8 "$ifo" | tr -d ' \n')"
@@ -219,8 +213,8 @@ function get_dvd_pos {
     if [[ "$text" =~ ^[[:graph:]]+$ ]]; then echo "$text"; else echo "$hex"; fi
 }
 
-# Print "2of4" for volume 2 of a 4 volume set, or nothing for a single disc.
-# Good for telling the discs of a set apart by name. It is not an id.
+# Print "2of4" for volume 2 of a 4 volume set, or nothing for a single disc. Good for telling the discs of a set apart
+# by name. It is not an id.
 function get_dvd_volume {
     local b1 b2 b3 b4 volumes volume
     read -r b1 b2 b3 b4 < <(od -An -v -tu1 -j 38 -N 4 "$1/VIDEO_TS/VIDEO_TS.IFO")
@@ -228,8 +222,8 @@ function get_dvd_volume {
     (( volumes > 1 && volumes < 100 && volume >= 1 && volume <= volumes )) && echo "${volume}of${volumes}"
 }
 
-# Symlink $DVDS/by-<type>/<id> to the main copy. Ids such as volume labels are
-# not unique, so if another disc already has the name, add _2, _3, ...
+# Symlink $DVDS/by-<type>/<id> to the main copy. Ids such as volume labels are not unique, so if another disc already
+# has the name, add _2, _3, ...
 function link_dvd_id {
     local dir="$DVDS/by-$1" id="${2//\//_}" target="../by-label/$DVD_LABEL"
     [[ -z "$id" ]] && return
@@ -260,8 +254,8 @@ function dvd_copied {
     [[ -f "$DVDS/by-label/$1/bin/.done" ]]
 }
 
-# Is a disc being copied or transcoded now? dvd_busy LABEL
-# dvdbackup and vobcopy write to its folder, HandBrake and ffmpeg read from it.
+# Is a disc being copied or transcoded now? dvd_busy LABEL dvdbackup and vobcopy write to its folder, HandBrake and
+# ffmpeg read from it.
 function dvd_busy {
     pgrep -f -- "^([^ ]*/)?(dvdbackup|vobcopy|HandBrakeCLI|ffmpeg) .*/by-label/$1(/| |\$)" >/dev/null
 }
@@ -279,8 +273,8 @@ function dvd_queued {
     ) 8>"$DVDS/queue/.lock"
 }
 
-# Print the links into a disc's folder, one "PATH<TAB>TARGET" line each, PATH from
-# the top of DIR, sorted. They are in by-<idtype>/ and jellyfin*/.
+# Print the links into a disc's folder, one "PATH<TAB>TARGET" line each, PATH from the top of DIR, sorted. They are in
+# by-<idtype>/ and jellyfin*/.
 # dvd_links LABEL [DIR]   DIR is $DVDS if not given. With LABEL "", every link into
 # by-label. It also runs on the home server (sync.sh): it may use only its arguments.
 function dvd_links {
@@ -296,8 +290,8 @@ function dvd_links {
 
 #─────────────────────────────────( status )───────────────────────────────────
 
-# Print the name of a DVD: from media.conf, else the volume label, else LABEL.
-# It also runs on the home server (sync.sh): it may use only DVDS and its arguments.
+# Print the name of a DVD: from media.conf, else the volume label, else LABEL. It also runs on the home server
+# (sync.sh): it may use only DVDS and its arguments.
 function dvd_name {
     (
         info="$DVDS/by-label/$1/info"
@@ -308,9 +302,8 @@ function dvd_name {
     ) 2>/dev/null
 }
 
-# Print what is being copied, and the transcode queue in the order it will be
-# done. Only reads, and never the disc itself: that would slow down the copy, or
-# hang if the copy is stuck. The size of the disc comes from its mount (df).
+# Print what is being copied, and the transcode queue in the order it will be done. Only reads, and never the disc
+# itself: that would slow down the copy, or hang if the copy is stuck. The size of the disc comes from its mount (df).
 function show_status {
     local args bin encoders i label line log mnt n=0 newest now out pid prog rest rez seconds size skipped title used
     echo "Copying:"
@@ -336,16 +329,18 @@ function show_status {
         log="$(ls -t "${bin%/*}"/log/{dvdbackup,repair-*,vobcopy*}.log 2>/dev/null | head -n 1)"
         # The areas skipped so far, read as the damage check reads them.
         skipped="0 0"
-        [[ "$prog" == dvdbackup && -n "$log" ]] && skipped="$(dvdbackup_skipped "$log" "$bin/${label#DVDID:}/VIDEO_TS" running \
-            | gawk '{ n++; b += $3 - $2 + 1 } END { print n + 0, b + 0 }')"
+        [[ "$prog" == dvdbackup && -n "$log" ]] \
+            && skipped="$(dvdbackup_skipped "$log" "$bin/${label#DVDID:}/VIDEO_TS" running \
+                | gawk '{ n++; b += $3 - $2 + 1 } END { print n + 0, b + 0 }')"
         gawk -v used="${used:-0}" -v size="${size:-0}" -v name="$(dvd_name "$label")" -v label="$label" \
-            -v areas="${skipped% *}" -v blocks="${skipped#* }" \
-            -v prog="$prog" -v repair="$([[ "$bin" == */repair ]] && echo 1)" -v idle="$(( $(date +%s) - ${newest%.*} ))" '
+             -v areas="${skipped% *}" -v blocks="${skipped#* }" -v prog="$prog" \
+             -v repair="$([[ "$bin" == */repair ]] && echo 1)" -v idle="$(( $(date +%s) - ${newest%.*} ))" '
             END {
                 part = size > 0 ? int(100 * used / size) : -1
                 if (part > 99) part = 99    # it is still running
                 if (repair) printf "  Repairing  %s  %s  (%.1f GB read)  %s\n", name, label, used / 1e9, prog
-                else printf "  %4s  %s  %s  (%.1f of %.1f GB)  %s\n", part < 0 ? "?" : part "%", name, label, used / 1e9, size / 1e9, prog
+                else printf "  %4s  %s  %s  (%.1f of %.1f GB)  %s\n",
+                    (part < 0 ? "?" : part "%"), name, label, used / 1e9, size / 1e9, prog
                 if (areas) printf "        skipped %d area%s, %d blocks\n", areas, (areas > 1 ? "s" : ""), blocks
                 if (idle >= 300) printf "        no progress for %d min\n", idle / 60
             }' </dev/null
@@ -375,14 +370,14 @@ function show_status {
     fi
     printf '%s' "$now$rest" | gawk '{ printf "  %3d. %s\n", NR, $0 }'
     # Old style transcoders (one per disc) only hold this lock.
-    if ! transcoder_running && { [[ ! -e "$DVDS/queue/.transcode.lock" ]] || flock -n "$DVDS/queue/.transcode.lock" true; }; then
+    if ! transcoder_running \
+        && { [[ ! -e "$DVDS/queue/.transcode.lock" ]] || flock -n "$DVDS/queue/.transcode.lock" true; }; then
         echo
         echo "Nothing is transcoding these. To start: $TROGDIR/$TROGNAME.sh --transcode"
     fi
 }
 
-# List every disc with damaged titles: per title its damage, its limit, and
-# whether it is transcoded.
+# List every disc with damaged titles: per title its damage, its limit, and whether it is transcoded.
 function damaged_dvds {
     local at damage done given label n=0 percent queued rez seconds state title type
     for damage in "$DVDS"/by-label/*/info/damage.tsv; do
@@ -414,12 +409,11 @@ function damaged_dvds {
 
 #─────────────────────────────( report and choices )──────────────────────────
 
-# Write info/report.md: what was decided about a disc and why, any problems, and
-# the commands to decide otherwise.
+# Write info/report.md: what was decided about a disc and why, any problems, and the commands to decide otherwise.
 function write_report {
     local at audio chapters conf down file folder given holds imdb kind label="$1" limit line link lost
     local me="$TROGDIR/$TROGNAME.sh --choose $1" minutes n=0 name near over percent problems ready report rez
-    local seconds state subs title type why year
+    local seconds state subs title type what why year
     # These hide the ones rip.sh may have set: media.conf sets them for this disc.
     local DISCDB FIRST_EPISODE IMDB KIND PART SEASON TITLE WHY YEAR
     load_dvd "$label" >/dev/null || return 1
@@ -438,16 +432,22 @@ function write_report {
             printf '\n    %s\n' "$TROGDIR/$TROGNAME.sh --jellyfin $label"
         else
             [[ "$KIND" == show ]] && PART=
-            echo "**${TITLE:-Unknown}${YEAR:+ ($YEAR)}**, a ${KIND}${PART:+, part $PART of a movie on several discs}${SEASON:+, season $SEASON}${FIRST_EPISODE:+, from episode $FIRST_EPISODE}."
+            what="**${TITLE:-Unknown}${YEAR:+ ($YEAR)}**, a ${KIND}${PART:+, part $PART of a movie on several discs}"
+            echo "$what${SEASON:+, season $SEASON}${FIRST_EPISODE:+, from episode $FIRST_EPISODE}."
             echo "Why: ${WHY:-found in Wikidata}."
             holds="$(dvd_titles | gawk -F'\t' '$3 == "movie" { m++ } $3 == "episode" { e++ }
-                END { if (m) printf("%d movie%s", m, (m > 1 ? "s" : "")); if (m && e) printf(" and "); if (e) printf("%d episode%s", e, (e > 1 ? "s" : "")) }')"
+                END {
+                    if (m) printf("%d movie%s", m, (m > 1 ? "s" : ""))
+                    if (m && e) printf(" and ")
+                    if (e) printf("%d episode%s", e, (e > 1 ? "s" : ""))
+                }')"
             echo "The disc holds ${holds:-no movies or episodes}."
             if grep -q '^#   ' "$conf"; then
                 printf '\nWikidata and TVmaze found these. To use another one:\n\n'
                 while IFS= read -r line; do
                     IFS=$'\x1f' read -r kind name year minutes imdb <<<"${line//$'\t'/$'\x1f'}"
-                    printf '    %s match %d    # %s: %s (%s)%s\n' "$me" "$((++n))" "$kind" "$name" "${year:-?}" "${minutes:+, $minutes min}"
+                    printf '    %s match %d    # %s: %s (%s)%s\n' \
+                        "$me" "$((++n))" "$kind" "$name" "${year:-?}" "${minutes:+, $minutes min}"
                 done < <(sed -n 's/^#   //p' "$conf")
             fi
             if [[ -s "$WORK_FOLDER/info/menu-movies.tsv" && -z "$DISCDB" ]]; then
@@ -456,7 +456,9 @@ function write_report {
                     printf '    %s title %s movie "%s"\n' "$me" "$title" "$name"
                 done <"$WORK_FOLDER/info/menu-movies.tsv"
             fi
-            printf '\nTo look the disc up again, search for another name, name it yourself, or set the details of a show:\n\n'
+            echo
+            echo "To look the disc up again, search for another name, name it yourself, or set the details of a show:"
+            echo
             printf '    %s search\n    %s search "NAME"\n' "$me" "$me"
             printf '    %s name movie "NAME (YEAR)"\n    %s name show "NAME (YEAR)"\n' "$me" "$me"
             printf '    %s season 1\n    %s first-episode 1\n' "$me" "$me"
@@ -472,18 +474,23 @@ function write_report {
             printf '\n### Title %s: %s%s\n\n' "$title" "$type" "$([[ "$given" != - ]] && echo ", \"$given\"")"
             echo "- Why: $why"
             printf -- '- Length %d:%02d:%02d, chapters: %s, audio: %s, subtitles: %s\n' \
-                $((${seconds%.*} / 3600)) $((${seconds%.*} / 60 % 60)) $((${seconds%.*} % 60)) "$chapters" "$audio" "$subs"
+                $((${seconds%.*} / 3600)) $((${seconds%.*} / 60 % 60)) $((${seconds%.*} % 60)) \
+                "$chapters" "$audio" "$subs"
             over=
             if read -r percent at lost < <(title_damage "$title"); then
-                limit="$(damage_limit "$type")" near="$(printf '%d:%02d:%02d' $((at / 3600)) $((at / 60 % 60)) $((at % 60)))"
+                limit="$(damage_limit "$type")"
+                near="$(printf '%d:%02d:%02d' $((at / 3600)) $((at / 60 % 60)) $((at % 60)))"
                 echo "- Damaged: $percent%, about $lost s near $near. The limit is $limit%."
                 if [[ "$type" == skip ]]; then
                     :
                 elif too_damaged "$title" "$type"; then
                     over=1
-                    problems+="- Title $title is $percent% damaged, more than the limit of $limit%, so it is not transcoded. Clean the disc, or find another copy of it, and insert it: the damaged areas are read again."$'\n'
+                    problems+="- Title $title is $percent% damaged, more than the limit of $limit%, so it is not"
+                    problems+=" transcoded. Clean the disc, or find another copy of it, and insert it:"
+                    problems+=" the damaged areas are read again."$'\n'
                 else
-                    problems+="- Title $title is $percent% damaged, about $lost s near $near. It is transcoded anyway. To repair it, clean the disc, or find another copy of it, and insert it."$'\n'
+                    problems+="- Title $title is $percent% damaged, about $lost s near $near. It is transcoded anyway."
+                    problems+=" To repair it, clean the disc, or find another copy of it, and insert it."$'\n'
                 fi
             fi
             if [[ "$type" == skip ]]; then
@@ -500,18 +507,29 @@ function write_report {
                     state="not transcoded, too damaged"
                 else
                     state="missing"
-                    problems+="- Title $title has no $rez copy. If it failed, log/handbrake.log says why. To try again:"$'\n\n'"    $TROGDIR/$TROGNAME.sh --transcode $label"$'\n\n'
+                    problems+="- Title $title has no $rez copy. If it failed, log/handbrake.log says why. To try again:"
+                    problems+=$'\n\n'"    $TROGDIR/$TROGNAME.sh --transcode $label"$'\n\n'
                 fi
                 echo "- $rez: $state"
                 folder="$(jellyfin_folders "$rez")"
-                link="$([[ -n "$folder" ]] && find "$folder" -type l -lname "*/by-label/$label/HandBrake-$rez/${file##*/}" -printf '%P' -quit 2>/dev/null)"
+                link="$([[ -n "$folder" ]] \
+                    && find "$folder" -type l -lname "*/by-label/$label/HandBrake-$rez/${file##*/}" \
+                        -printf '%P' -quit 2>/dev/null)"
                 [[ -n "$link" ]] && echo "- Jellyfin: ${folder##*/}/$link"
-                [[ "$rez" == FULL && "$link" == Movies/*/extras/Movie\ * ]] \
-                    && problems+="- Title $title may be another movie. To name it:"$'\n\n'"    $me title $title movie \"NAME (YEAR)\""$'\n\n'
-                [[ -f "$file" && -f "$WORK_FOLDER/info/bad-subtitles-$rez-$title" ]] \
-                    && problems+="- Subtitles may be wrong in the $rez copy of title $title, see log/subtitles.log. To transcode it again:"$'\n\n'"    rm '$file'; $TROGDIR/$TROGNAME.sh --transcode $label"$'\n\n'
-                [[ -n "$ready" && -n "$folder" && -f "$file" && -z "$link" ]] \
-                    && problems+="- Title $title is not in the ${folder##*/} folder. Another disc may already have its name. Fix that, then:"$'\n\n'"    $TROGDIR/$TROGNAME.sh --jellyfin $label"$'\n\n'
+                if [[ "$rez" == FULL && "$link" == Movies/*/extras/Movie\ * ]]; then
+                    problems+="- Title $title may be another movie. To name it:"$'\n\n'
+                    problems+="    $me title $title movie \"NAME (YEAR)\""$'\n\n'
+                fi
+                if [[ -f "$file" && -f "$WORK_FOLDER/info/bad-subtitles-$rez-$title" ]]; then
+                    problems+="- Subtitles may be wrong in the $rez copy of title $title, see log/subtitles.log."
+                    problems+=" To transcode it again:"$'\n\n'
+                    problems+="    rm '$file'; $TROGDIR/$TROGNAME.sh --transcode $label"$'\n\n'
+                fi
+                if [[ -n "$ready" && -n "$folder" && -f "$file" && -z "$link" ]]; then
+                    problems+="- Title $title is not in the ${folder##*/} folder."
+                    problems+=" Another disc may already have its name. Fix that, then:"$'\n\n'
+                    problems+="    $TROGDIR/$TROGNAME.sh --jellyfin $label"$'\n\n'
+                fi
             done
             printf '\n    %s title %s skip\n' "$me" "$title"
             [[ "$type" == extra || "$type" == audio-only ]] || printf '    %s title %s extra\n' "$me" "$title"
@@ -524,7 +542,9 @@ function write_report {
             gawk -F'\t' '{ n = $3 - $2 + 1; all += n; areas++
                     if ($4 == "-") none += n; else if ($4 == "menu") menu += n; else titles += n }
                 END {
-                    printf "Some blocks could not be read: %d area%s, %d blocks (%.1f MB). They are zeros in the copy.\n", areas, (areas > 1 ? "s" : ""), all, all * 2048 / 1e6
+                    printf "Some blocks could not be read: %d area%s, %d blocks (%.1f MB).",
+                        areas, (areas > 1 ? "s" : ""), all, all * 2048 / 1e6
+                    print " They are zeros in the copy."
                     if (none)   printf "- %d blocks are where no title plays, probably copy protection.\n", none
                     if (menu)   printf "- %d blocks are in the menus.\n", menu
                     if (titles) printf "- %d blocks are in titles, see the titles above.\n", titles
@@ -534,12 +554,18 @@ function write_report {
         down="$(paste -sd, "$WORK_FOLDER/info/unreachable" 2>/dev/null | sed 's/,/, /g')"
         [[ -f "$WORK_FOLDER/info/known.tsv" || "$WHY" == "chosen by you" || "$down" == *TheDiscDb* ]] \
             || problems="- Not looked up by its id in TheDiscDb yet. To do that: $me search"$'\n'"$problems"
-        [[ -n "$down" && "$WHY" != "chosen by you" ]] \
-            && problems="- The last lookup could not reach $down, so it may be incomplete. To try again:"$'\n\n'"    $me search"$'\n\n'"$problems"
-        [[ -f "$conf" ]] && grep -q '^# NOT SURE' "$conf" && problems="- Not sure what this disc is. Please check it under \"What it is\"."$'\n'"$problems"
+        if [[ -n "$down" && "$WHY" != "chosen by you" ]]; then
+            line="- The last lookup could not reach $down, so it may be incomplete. To try again:"$'\n\n'
+            problems="$line    $me search"$'\n\n'"$problems"
+        fi
+        [[ -f "$conf" ]] \
+            && grep -q '^# NOT SURE' "$conf" \
+            && problems="- Not sure what this disc is. Please check it under \"What it is\"."$'\n'"$problems"
         [[ -z "$TITLE" ]] && problems="- The title is unknown. See \"What it is\"."$'\n'"$problems"
         [[ "$KIND" == show && ( -z "$SEASON" || -z "$FIRST_EPISODE" ) ]] \
             && problems="- The season or first episode is unknown. Set it under \"What it is\"."$'\n'"$problems"
         printf '\n## Problems\n\n%s\n' "${problems:-None.}"
     } >"$report.$$" && mv "$report.$$" "$report"
 }
+
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4

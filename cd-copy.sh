@@ -1,9 +1,7 @@
 #!/bin/bash
-# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
 # cd-copy.sh: ripping CDs, and everything else about CDs for now.
-# Sourced by rip.sh. It only defines settings and functions: sourcing it starts
-# nothing.
+# An include file that only defines settings and functions, and is not itself executed.
 
 function get_cd_id {
    # Given an output like the following: {{{
@@ -53,8 +51,8 @@ function get_cd_id {
 
 #──────────────────────────────────( ripping )──────────────────────────────────
 
-# Creates lockfile to ensure we don't have 2 concurrently running `abcde`s. Runs
-# in subshell & automatically drops the lock when ripping is completed.
+# Creates lockfile to ensure we don't have 2 concurrently running `abcde`s. Runs in subshell & automatically drops the
+# lock when ripping is completed.
 function rip_cd {
     # rip_cd is structured to run incrementally.
     # Check if a chunk of work has been done, if not, do it.
@@ -103,8 +101,8 @@ function rip_cd {
         return
     fi
 
-    # Build initial info, then check if we have already started ripping the CD.
-    # If not, then move $WORK_FOLDER to where it should be, and cd there. If not, just cd there.
+    # Build initial info, then check if we have already started ripping the CD. If not, then move $WORK_FOLDER to where
+    # it should be, and cd there. If not, just cd there.
     # Next step will then continue the work in $CD_LABEL/info
     if [[ ! -f info/.done ]]; then
         echo -e "\nCreating info folder contents pass 1 in $INFO.\n"
@@ -112,13 +110,13 @@ function rip_cd {
         # info folder already exists, no need to create it, just cd into it.
         cd $INFO
 
-        # clean up old work files, in case we are being rerun
-        # any other old work files will be overwritten below, no need to clean them up.
+        # clean up old work files, in case we are being rerun any other old work files will be overwritten below, no
+        # need to clean them up.
         rm -rf abcde.*
 
         # Gather info
 
-        # NOTE: We mostly defer generating LABEL_ variables until later. 
+        # NOTE: We mostly defer generating LABEL_ variables until later.
         # NOTE: But we need LABEL_MBDiscId and LABEL_MCN to set CD_LABEL below
         abcde -c ${TROGDIR}/abcde-rip.conf -N -d "$DEVICE"  -a id
             ABCDE_WORK_FOLDER=$(echo -n abcde.*)
@@ -137,7 +135,7 @@ function rip_cd {
         fi
 
         # And generate CD_ID and CD_LABEL.
-        # NOTE: We mostly defer generating LABEL_ variables until later. 
+        # NOTE: We mostly defer generating LABEL_ variables until later.
         # NOTE: But, we need CD_LABEL down below to set WORK_FOLDER and so must set it now.
         if [[ -n "$ID_MCN" ]]; then
             echo CD has Media Catalog Number, using it for CD_ID and CD_LABEL.
@@ -156,8 +154,8 @@ function rip_cd {
         LOGFILE="$LOGDIR/rip.log"
         INFO="$WORK_FOLDER/info"
         if [[ -d "$WORK_FOLDER" ]]; then
-            # okay, continuing where we left off. Just jump to the existing folder.
-            # and remove the new work folder that let us figure that out.
+            # okay, continuing where we left off. Just jump to the existing folder. and remove the new work folder that
+            # let us figure that out.
             echo "Disk work folder already exists, changing to: $WORK_FOLDER"
             rm -rf $ORIG_WORK_FOLDER
         else
@@ -171,7 +169,7 @@ function rip_cd {
             "Got pass 1 disk info."
 
 # TODO: Kill this block? We add them to var.sh below and source that.
-        # Make 'em visible in subshells that we invoke for debugging  
+        # Make 'em visible in subshells that we invoke for debugging
         export WORK_FOLDER
         export ORIG_WORK_FOLDER
         export ID_FreeDB
@@ -256,7 +254,7 @@ exec 4>&1
 #         abcde -c ${TROGDIR}/abcde-rip.conf -N -d "$DEVICE" -o flac -a id,cue
 #         mv "$ABCDE_WORK_FOLDER/cue-${ID_FreeDB}.txt" abcde.cue
 # breakpoint "after abcde -a cue" "PWD" -e "$(ls -lt abcde.cue)\n Got cue sheet."
-# 
+#
 #         # Add lead in and lead out to cue file.
 #         # Why are they not there? Who knows, since abcde internally computes them for other purposes,
 #         # and relies upon them being in flac embedded cue files.
@@ -277,7 +275,7 @@ exec 4>&1
 #         sed -i -E "s#"dummy.wav".*#\"$CD_LABEL.flac\" FLAC#" abcde.cue
 #         # echo   "  TRACK 170" >>abcde.cue
 #         # printf "  INDEX 01 %02i:%02i:%02i\n" $(($LEAD_OUT/4500)) $((($LEAD_OUT/75)%60)) $(($LEAD_OUT%75))>>abcde.cue
-#   
+#
 #         echo "REM lead-in      $LEAD_IN_SAMPLES"  >>abcde.cue
 #         echo "REM lead-out 170 $LEAD_OUT_SAMPLES" >>abcde.cue
 
@@ -371,3 +369,5 @@ exec 4>&1
        breakpoint "Disc linked to jellyfin folder" "PWD CD_LABEL ARTIST ALBUM" -n
    fi
 }
+
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4

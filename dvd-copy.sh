@@ -1,13 +1,10 @@
 #!/bin/bash
-# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
-# dvd-copy.sh: copying a DVD with dvdbackup, the checks around it, and reading
-# damaged areas again.
-# Sourced by rip.sh. It only defines settings and functions: sourcing it starts
-# nothing.
+# dvd-copy.sh: copying a DVD with dvdbackup, the checks around it, and reading damaged areas again.
+# An include file that only defines settings and functions, and is not itself executed.
 
-# Mount the disc in $DEVICE, without root, and print where. An existing mount can
-# be left over from the previous disc, so it is never trusted but made afresh.
+# Mount the disc in $DEVICE, without root, and print where. An existing mount can be left over from the previous disc,
+# so it is never trusted but made afresh.
 function dvd_mountpoint {
     local mnt
     while findmnt -n "$DEVICE" >/dev/null; do
@@ -20,8 +17,8 @@ function dvd_mountpoint {
     [[ -n "$mnt" ]] && echo "$mnt"
 }
 
-# Read 20 spots spread over the disc, and fail if 3 of them are damaged. Copying
-# such a disc can take days. Set DVD_SKIP_CHECK=1 to copy it anyway.
+# Read 20 spots spread over the disc, and fail if 3 of them are damaged. Copying such a disc can take days. Set
+# DVD_SKIP_CHECK=1 to copy it anyway.
 function check_readable {
     local blocks i block error tried=0 bad=0
     [[ -n "$DVD_SKIP_CHECK" ]] && return
@@ -29,9 +26,10 @@ function check_readable {
     for i in {0..19}; do
         block=$(( blocks * (2 * (i * 7 % 20) + 1) / 40 ))
         (( ++tried ))
-        error="$(LC_ALL=C timeout 30 "$DD" if="$DEVICE" of=/dev/null bs=2048 skip="$block" count=1 iflag=direct 2>&1)" && continue
-        # Damage is reported as "No data available", or takes forever. "Input/output
-        # error" is normal: copy protection refuses to read a spot this way.
+        error="$(LC_ALL=C timeout 30 "$DD" if="$DEVICE" of=/dev/null bs=2048 skip="$block" count=1 iflag=direct 2>&1)" \
+            && continue
+        # Damage is reported as "No data available", or takes forever. "Input/output error" is normal: copy protection
+        # refuses to read a spot this way.
         if [[ $? -ne 124 && "$error" != *"No data available"* ]]; then
             [[ "$error" == *"Input/output error"* ]] && continue
             echo "Can not check the disc for damage: ${error%%$'\n'*}"
@@ -53,12 +51,10 @@ function list_video_ts {
     find "$1" -maxdepth 1 -type f -printf '%f %s\n' | tr '[:lower:]' '[:upper:]' | sort
 }
 
-# Check that every NAV pack of a copy is where it belongs. A NAV pack starts each
-# piece of video and holds its own block number, counted from the start of its
-# menu .VOB, or of the titles of its title set (VTS_nn_1.VOB, VTS_nn_2.VOB... as
-# one file). A copy with blocks in the wrong place plays wrong, or stops: a bad
-# copy program can make one, and the sizes of its files can still be right.
-# Prints a line for each file that has NAV packs in the wrong place.
+# Check that every NAV pack of a copy is where it belongs. A NAV pack starts each piece of video and holds its own block
+# number, counted from the start of its menu .VOB, or of the titles of its title set (VTS_nn_1.VOB, VTS_nn_2.VOB... as
+# one file). A copy with blocks in the wrong place plays wrong, or stops: a bad copy program can make one, and the sizes
+# of its files can still be right. Prints a line for each file that has NAV packs in the wrong place.
 # misplaced_blocks VIDEO_TS
 function misplaced_blocks {
     local bad=0 dir="$1" file name part start
@@ -70,14 +66,15 @@ function misplaced_blocks {
                 (( start += $(stat -c %s "$dir/${name:0:7}$part.VOB") / 2048 ))
             done
         fi
-        # Each NAV pack: "00 00 01 BF 03 D4 00" at byte 38 of its block, then
-        # the block number.
+        # Each NAV pack: "00 00 01 BF 03 D4 00" at byte 38 of its block, then the block number.
         LC_ALL=C gawk -b -v start="$start" -v name="$name" '
+            # The byte at position i of the record, as a number.
+            function byte(i) { return ord[substr($0, i, 1)] }
             BEGIN { nav = -1; RS = "\x00\x00\x01\xbf\x03\xd4\x00"; for (i = 0; i < 256; i++) ord[sprintf("%c", i)] = i }
             {
                 if (nav >= 0 && length($0) >= 4) {
                     navs++
-                    if (((ord[substr($0, 1, 1)] * 256 + ord[substr($0, 2, 1)]) * 256 + ord[substr($0, 3, 1)]) * 256 + ord[substr($0, 4, 1)] != start + nav) wrong++
+                    if (((byte(1) * 256 + byte(2)) * 256 + byte(3)) * 256 + byte(4) != start + nav) wrong++
                 }
                 at = pos + length($0); pos = at + length(RT)
                 nav = (RT != "" && at % 2048 == 38) ? (at - 38) / 2048 : -1
@@ -90,8 +87,8 @@ function misplaced_blocks {
     return $bad
 }
 
-# Copy the DVD in $DEVICE, then transcode it in the background. The layout, ids
-# and resolutions are described at the top of this section.
+# Copy the DVD in $DEVICE, then transcode it in the background. The layout, ids and resolutions are described at the top
+# of this section.
 # Runs incrementally, like rip_cd: each finished stage leaves a .done file.
 function rip_dvd {
     if [[ ! -w "$WORK_FOLDER" || ! -r "$INFO/wodim.out" || ! -r "$INFO/udevadm.out" ]]; then
@@ -211,9 +208,8 @@ function copy_dvd {
     : >"$WORK_FOLDER/bin/.done"
 }
 
-# Read the damaged areas of a copy again, from the disc in the drive: the same
-# disc cleaned, or another copy of it. dvdbackup copies each damaged title set
-# again into repair/, and each block it can read now replaces the zeros in bin/.
+# Read the damaged areas of a copy again, from the disc in the drive: the same disc cleaned, or another copy of it.
+# dvdbackup copies each damaged title set again into repair/, and each block it can read now replaces the zeros in bin/.
 # The titles whose damage changes are transcoded again.   repair_dvd DISC
 function repair_dvd {
     local areas before bin="$WORK_FOLDER/bin/$DVD_ID/VIDEO_TS" disc="$1" log rv set tmp="$WORK_FOLDER/repair"
@@ -271,3 +267,5 @@ function tell_damage {
         echo "Title $title is damaged: $percent% could not be read."
     done <"$INFO/damage.tsv"
 }
+
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4

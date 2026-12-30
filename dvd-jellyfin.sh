@@ -1,9 +1,7 @@
 #!/bin/bash
-# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
 # dvd-jellyfin.sh: the Jellyfin folders of links to the transcoded DVDs.
-# Sourced by dvd-utils.sh. It only defines settings and functions: sourcing it starts
-# nothing.
+# An include file that only defines settings and functions, and is not itself executed.
 
 #────────────────────────────────( jellyfin )──────────────────────────────────
 
@@ -30,22 +28,21 @@ function file_name {
     tr -d '\\/:*?"<>|\t\n' <<<"$1" | sed -E 's/^[. ]+//; s/[. ]+$//'
 }
 
-# Get the episode names of a show from TVmaze: season, episode, name. Prints the
-# file they are in.
+# Get the episode names of a show from TVmaze: season, episode, name. Prints the file they are in.
 function episode_names {
     local file="$WORK_FOLDER/info/episodes-$1.tsv" json
     [[ "$1" =~ ^tt[0-9]+$ ]] || return 1
     if [[ ! -s "$file" ]]; then
         json="$(curl -sSfL -m 60 -A "$AGENT" "https://api.tvmaze.com/lookup/shows?imdb=$1")" \
             && json="$(curl -sSfL -m 60 -A "$AGENT" "https://api.tvmaze.com/shows/$(jq .id <<<"$json")/episodes")" \
-            && jq -r '.[] | [.season, .number, .name] | @tsv' <<<"$json" >"$file.new" && mv "$file.new" "$file" || return 1
+            && jq -r '.[] | [.season, .number, .name] | @tsv' <<<"$json" >"$file.new" && mv "$file.new" "$file" \
+            || return 1
     fi
     echo "$file"
 }
 
-# Create the jellyfin links of one by-label folder, replacing its earlier ones.
-# The names are worked out under $DVDS/jellyfin, then made in each folder of
-# DVD_JELLYFIN, linking to the copies of its REZ.
+# Create the jellyfin links of one by-label folder, replacing its earlier ones. The names are worked out under
+# $DVDS/jellyfin, then made in each folder of DVD_JELLYFIN, linking to the copies of its REZ.
 function jellyfin_dvd {
     local label="$1" conf title seconds type why chapters audio subs given main rv=0 dir base name n=0 nn
     local episode folder imdb names numbers season work year
@@ -76,7 +73,8 @@ function jellyfin_dvd {
         while IFS=$'\t' read -r title seconds type season episode work year imdb name; do
             [[ "$name" != - ]] && known_name[$title]="$(file_name "$name")"
             [[ "$type" == movie ]] && known_movie[$title]="$(file_name "$work")$([[ "$year" != - ]] && echo " ($year)")"
-            [[ "$type" == episode && "$season" =~ ^[0-9]+$ && "$episode" == *[0-9]* ]] && known_episode[$title]="$season $episode"
+            [[ "$type" == episode && "$season" =~ ^[0-9]+$ && "$episode" == *[0-9]* ]] \
+                && known_episode[$title]="$season $episode"
         done <"$WORK_FOLDER/info/known.tsv"
     elif [[ "$KIND" == show && -n "$IMDB" ]]; then
         names="$(episode_names "$IMDB")" || echo "TVmaze has no episode names for $TITLE, or could not be reached"
@@ -111,13 +109,16 @@ function jellyfin_dvd {
                     numbers=($(grep -oE '[0-9]+' <<<"${known_episode[$title]#* }"))
                 else
                     season="$SEASON" numbers=($((10#$FIRST_EPISODE + n)))
-                    work="$(file_name "$(gawk -F'\t' -v s="$((10#$SEASON))" -v e="${numbers[0]}" '$1 == s && $2 == e { print $3 }' "${names:-/dev/null}")")"
+                    work="$(gawk -F'\t' -v s="$((10#$SEASON))" -v e="${numbers[0]}" \
+                        '$1 == s && $2 == e { print $3 }' "${names:-/dev/null}")"
+                    work="$(file_name "$work")"
                     (( ++n ))
                 fi
                 if [[ -z "$season" ]]; then
                     base="$dir/extras/$(printf 'Unknown episode %02d' "$title")"
                 else
-                    base="$DVDS/jellyfin/Shows/$name/$(printf 'Season %02d/%s S%02dE%02d' "$((10#$season))" "$TITLE" "$((10#$season))" "$((10#${numbers[0]}))")"
+                    base="$DVDS/jellyfin/Shows/$name/$(printf 'Season %02d/%s S%02dE%02d' \
+                        "$((10#$season))" "$TITLE" "$((10#$season))" "$((10#${numbers[0]}))")"
                     # A double episode, such as 1-2.
                     [[ ${#numbers[@]} -gt 1 ]] && base+="$(printf -- '-E%02d' "$((10#${numbers[-1]}))")"
                     base+="${work:+ $work}"
@@ -158,3 +159,5 @@ function jellyfin_dvds {
     done
     return $rv
 }
+
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
