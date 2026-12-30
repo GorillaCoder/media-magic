@@ -120,7 +120,7 @@ function lookup_disc {
 # found, best first: kind (movie or show), title, year, minutes, imdb id. Uses
 # whichever of them can be reached, and fails only if neither can.
 function lookup_name {
-    local found= json shows= reached=
+    local found json reached shows
     [[ -n "${1// }" ]] || return 0
     if found="$(lookup_title "$1")"; then reached=1; else found=; unreachable Wikidata; fi
     if json="$(curl -sSf -m 60 -A "$AGENT" -G https://api.tvmaze.com/search/shows --data-urlencode "q=$1")"; then
@@ -179,7 +179,7 @@ function add_years {
 # and info/name. If that fails, nothing is changed. Either way, info/unreachable
 # lists the databases that could not be reached, if any.
 function lookup_dvd {
-    local info="$WORK_FOLDER/info" name="${1:-$(label_name "$ID_VOL")}" known= found= have_known=1 rv=0
+    local found have_known=1 info="$WORK_FOLDER/info" known name="${1:-$(label_name "$ID_VOL")}" rv=0
     local UNREACHABLE="$info/unreachable.new"
     rm -f "$UNREACHABLE"
     lookup_dvd_by "$1" || rv=1
@@ -247,7 +247,7 @@ function disc_kind {
 # Write info/guess.tsv: title, seconds, type, reason, chapters, audio, subtitles.
 # Uses what lookup_dvd found, if anything, and otherwise only the lengths.
 function guess_titles {
-    local info="$WORK_FOLDER/info" rows season lengths kind= minutes= reason= title seconds type why more
+    local info="$WORK_FOLDER/info" kind lengths minutes more reason rows season seconds title type why
     touch "$info/guess.new"
     rows="$(dvd_rows)"
     season="$(label_season "$ID_VOL")"
@@ -288,8 +288,9 @@ function dvd_titles {
 }
 
 # Write info/titles.tsv, the titles to transcode, from the guesses and choices.
+# Trailers are not transcoded.
 function write_titles {
-    dvd_titles | gawk -F'\t' -v OFS='\t' '$3 != "skip" { print $1, $2 }' >"$WORK_FOLDER/info/titles.tsv"
+    dvd_titles | gawk -F'\t' -v OFS='\t' '$3 !~ /^(skip|trailer)$/ { print $1, $2 }' >"$WORK_FOLDER/info/titles.tsv"
 }
 
 # lookup_title NAME   Search Wikidata for movies and shows. Prints lines of
@@ -430,8 +431,8 @@ function menu_movies {
 # movies, about the same length, and no other match comes close. Otherwise the
 # candidates are listed in media.conf for a human to choose from.
 function create_media_conf {
-    local conf="$1" info="$WORK_FOLDER/info" name kind=movie season first= lengths found= match title year imdb why loose discdb= main= part=
-    local known_title seconds type known_season episode known_name names titles menu offline=
+    local conf="$1" discdb episode first found imdb info="$WORK_FOLDER/info" kind=movie known_name known_season
+    local known_title lengths loose main match menu name names offline part season seconds title titles type why year
     if [[ ! -f "$info/found.tsv" ]]; then
         if lookup_dvd; then
             guess_titles || return 1
@@ -577,7 +578,7 @@ function choose_dvd {
             write_titles
             [[ "$type" == movie   ]] && set_media KIND movie
             [[ "$type" == episode ]] && set_media KIND show
-            if [[ "$type" == skip ]]; then
+            if [[ "$type" == @(skip|trailer) ]]; then
                 for rez in $DVD_REZ; do
                     [[ -d "$DVDS/queue" ]] && queue_edit remove "$rez" "$label"$'\t'"$value"$'\t'"$seconds"
                     file="$(transcoded_file "$rez" "$label" "$value")"

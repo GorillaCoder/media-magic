@@ -79,6 +79,7 @@ Options:
    --transcode [LABEL]  Transcode ripped DVDs that are not finished yet
    --jellyfin [LABEL]   Rebuild the jellyfin links and report.md of ripped DVDs
    --choose LABEL ...   Change what was decided about a DVD, see its info/report.md
+   --damaged            List the damaged DVDs and titles, and whether they are transcoded
 EOF
 
 exit $1
@@ -156,6 +157,10 @@ if [[ $# -gt 0 ]] ; then
       --choose)
             shift
             choose_dvd "$@"
+            exit $? ;;
+
+      --damaged)
+            damaged_dvds
             exit $? ;;
 
       --disable)

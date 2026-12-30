@@ -7,13 +7,14 @@
 
 _debug=true
 
-export CDS=$HOME/CDs
-export DVDS=$HOME/DVDs
+# Set only if not set already, so that a test (or a caller) can point them elsewhere.
+export CDS="${CDS:-$HOME/CDs}"
+export DVDS="${DVDS:-$HOME/DVDs}"
 declare -A media_paths=(cd "$CDS" dvd "$DVDS")
 
 #───────────────────────────────────────────────────( config folders )─────────────────────────────────────────────────────
 
-CONFIG_FILE="${HOME}/.config/media-magic/config"
+CONFIG_FILE="${CONFIG_FILE:-$HOME/.config/media-magic/config}"
 
 function cleanup {
    # TODO: HACKY_GARBAGE: :DEBUG:

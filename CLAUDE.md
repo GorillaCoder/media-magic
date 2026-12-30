@@ -1,8 +1,23 @@
 # media-magic
 
 ## Responses
- 
+
+Do not apologize. If the user is correct, continue. If the user is wrong,
+explain why.
+
+Do not be overly agreeable. If you disagree, say so and why. If the answer has more nuance than
+"yes" or "no", give the nuance.
+
 Use ASD-STE100, Simplified Technical English, when you respond.
+
+## Code style
+
+Lines are at most 120 characters long, in code, comments and Markdown. Existing files
+still wrap at 80: rewrap a file only in a commit of its own.
+
+When one command declares, sets or unsets several variables (local, unset, export ...),
+list them in sorted order. If one value uses another, use a separate command for each, in
+the order the values need.
 
 ## DVDs
 
@@ -25,13 +40,31 @@ in a set, as in by-vol/LABEL-2of4.
 ~/DVDs/by-label/DVDID:<id>/    the main copy
     info/                      ids (vars.sh), tool output, report.md
     log/                       logs
-    bin/                       vobcopy mirror of the disc
+    bin/                       dvdbackup mirror of the disc
     HandBrake-<REZ>/           transcoded copies, one .mkv per movie or episode
 ~/DVDs/by-<idtype>/<id>        symlinks to the main copy, one folder per id type
 
 Before copying, 20 spots of the disc are read, and a badly damaged disc is
 refused (DVD_SKIP_CHECK=1 copies it anyway). Existing mounts are never trusted.
 A copy is deleted if the disc was swapped while it was being made.
+A copy is refused if a NAV pack in it is not at the block number it holds.
+
+dvdbackup must be the fixed build in ~/bin (~/repositories-3rd-party/dvdbackup,
+branch media-magic). Debian's 0.4.2-5 writes blocks in the wrong place after a
+skip in VTS_nn_2.VOB and later, ends a file short, and can loop forever.
+
+dvdbackup skips a block it can not read, and leaves zeros in its place. Copy
+protection puts such blocks where no player goes, so a skipped area is damage
+only if libdvdnav plays it. A movie or episode more than 2% damaged
+(DVD_DAMAGE_MAIN), or another title more than 3% (DVD_DAMAGE_OTHER), is not
+transcoded. Insert a damaged disc again, cleaned, or another copy of it, and
+its damaged title sets are read again: the blocks read now replace the zeros,
+and the titles that change are transcoded again.
+
+    info/skipped.tsv           the areas dvdbackup skipped, and what plays them
+    info/damage.tsv            the damaged titles. Only there while there are any.
+
+--damaged lists the damaged discs and titles, and whether they are transcoded.
 
 ~/DVDs/queue/<REZ>             titles waiting to be transcoded, one file per REZ,
                                one "label<TAB>title<TAB>seconds" line per title
@@ -71,7 +104,8 @@ Links are made by jellyfin_dvd; another player gets its own function like it.
 
 Every title is guessed to be a movie, episode, extra, audio-only or skip, from
 those, its length and the season in the volume label. Audio-only extras are recognised
-by a frozen picture. A title can also be chosen to be a trailer.
+by a frozen picture. A title can also be chosen to be a trailer. Trailers and
+skipped titles are not transcoded.
 
     info/known.tsv             what TheDiscDb says each title is, if anything
     info/found.tsv             what Wikidata and TVmaze found for the name

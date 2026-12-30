@@ -102,13 +102,17 @@ function queue_edit {
     ) 8>"$DVDS/queue/.lock"
 }
 
-# Queue every title of a by-label folder that is not transcoded yet.
+# Queue every title of a by-label folder that is not transcoded yet, unless it is
+# more damaged than its limit.
 function queue_dvd {
-    local label="$1" rez title seconds
+    local label="$1" rez seconds title type
+    local -A types=()
     load_dvd "$label" || return 1
+    while IFS=$'\t' read -r title seconds type _; do types[$title]="$type"; done < <(dvd_titles)
     for rez in $DVD_REZ; do
         while IFS=$'\t' read -r title seconds; do
             [[ -f "$(transcoded_file "$rez" "$label" "$title")" ]] && continue
+            too_damaged "$title" "${types[$title]}" && continue
             queue_edit add "$rez" "$label"$'\t'"$title"$'\t'"$seconds" || return 1
         done <"$WORK_FOLDER/info/titles.tsv"
     done
@@ -198,7 +202,7 @@ function start_transcoder {
 # Do the files the transcoder loads have no syntax errors?
 function transcoder_files_ok {
     local file
-    for file in rip-utils dvd-utils dvd-identify dvd-jellyfin dvd-transcode; do
+    for file in rip-utils dvd-utils dvd-identify dvd-jellyfin dvd-damage dvd-transcode; do
         bash -n "$TROGDIR/$file.sh" 2>/dev/null || return 1
     done
 }

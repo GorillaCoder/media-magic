@@ -1,4 +1,5 @@
-for folder in $*; do
+#!/bin/bash
+for folder in "$@"; do
 
     metaflac \
         --remove-tag=ALBUM_ARTIST    --remove-tag=ALBUMARTIST --remove-tag=ALBUMARTIST_CREDIT \

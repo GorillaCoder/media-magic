@@ -48,7 +48,9 @@ function episode_names {
 # DVD_JELLYFIN, linking to the copies of its REZ.
 function jellyfin_dvd {
     local label="$1" conf title seconds type why chapters audio subs given main rv=0 dir base name n=0 nn
-    local KIND= TITLE= YEAR= IMDB= SEASON= FIRST_EPISODE= MAIN= PART= DISCDB= names= numbers season episode work year imdb folder
+    local episode folder imdb names numbers season work year
+    # These hide the ones rip.sh may have set: media.conf sets them for this disc.
+    local DISCDB FIRST_EPISODE IMDB KIND MAIN PART SEASON TITLE YEAR
     local -A known_episode=() known_movie=() known_name=() used=()
     load_dvd "$label" || return 1
     conf="$WORK_FOLDER/info/media.conf"
@@ -57,7 +59,11 @@ function jellyfin_dvd {
 
     for folder in "${!DVD_JELLYFIN[@]}"; do
         mkdir -p "$DVDS/$folder/Movies" "$DVDS/$folder/Shows"
-        find "$DVDS/$folder" -type l -lname "*/by-label/$label/*" -delete
+    done
+    while IFS=$'\t' read -r link _; do
+        [[ -n "${DVD_JELLYFIN[${link%%/*}]}" ]] && rm -f -- "$DVDS/$link"
+    done < <(dvd_links "$label")
+    for folder in "${!DVD_JELLYFIN[@]}"; do
         find "$DVDS/$folder" -mindepth 2 -type d -empty -delete
     done
     if [[ -z "$TITLE" || ( "$KIND" == show && ( -z "$SEASON" || -z "$FIRST_EPISODE" ) ) ]]; then
@@ -97,7 +103,8 @@ function jellyfin_dvd {
             [[ "$type" == episode && "$KIND" != show ]] && type=movie
         fi
         case "$type" in
-            skip)       continue ;;
+            # Trailers are not transcoded, and a copy made before is not linked.
+            skip|trailer) continue ;;
             episode)
                 if [[ -n "$DISCDB" ]]; then
                     season="${known_episode[$title]%% *}" work="${known_name[$title]}"
@@ -126,7 +133,6 @@ function jellyfin_dvd {
                     # One part of a movie on several discs. Jellyfin plays the parts in order.
                     [[ "$title" == "$main" && -n "$PART" && "$work" == "$name" ]] && base+=" - part$((10#$PART))"
                 fi ;;
-            trailer)    base="$dir/trailers/$(printf "Trailer $nn" "$title")" ;;
             audio-only) base="$dir/extras/$(printf "Audio only $nn" "$title")" ;;
             *)          base="$dir/extras/$(printf "Extra $nn" "$title")" ;;
         esac

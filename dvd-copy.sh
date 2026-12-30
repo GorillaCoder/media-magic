@@ -1,7 +1,8 @@
 #!/bin/bash
 # vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
 #
-# dvd-copy.sh: copying a DVD with vobcopy, and the checks around it.
+# dvd-copy.sh: copying a DVD with dvdbackup, the checks around it, and reading
+# damaged areas again.
 # Sourced by rip.sh. It only defines settings and functions: sourcing it starts
 # nothing.
 
@@ -52,6 +53,43 @@ function list_video_ts {
     find "$1" -maxdepth 1 -type f -printf '%f %s\n' | tr '[:lower:]' '[:upper:]' | sort
 }
 
+# Check that every NAV pack of a copy is where it belongs. A NAV pack starts each
+# piece of video and holds its own block number, counted from the start of its
+# menu .VOB, or of the titles of its title set (VTS_nn_1.VOB, VTS_nn_2.VOB... as
+# one file). A copy with blocks in the wrong place plays wrong, or stops: a bad
+# copy program can make one, and the sizes of its files can still be right.
+# Prints a line for each file that has NAV packs in the wrong place.
+# misplaced_blocks VIDEO_TS
+function misplaced_blocks {
+    local bad=0 dir="$1" file name part start
+    for file in "$dir"/*.[Vv][Oo][Bb]; do
+        [[ -f "$file" ]] || continue
+        name="${file##*/}" name="${name^^}" start=0
+        if [[ "$name" =~ ^VTS_[0-9][0-9]_([2-9])\.VOB$ ]]; then
+            for (( part = 1; part < BASH_REMATCH[1]; part++ )); do
+                (( start += $(stat -c %s "$dir/${name:0:7}$part.VOB") / 2048 ))
+            done
+        fi
+        # Each NAV pack: "00 00 01 BF 03 D4 00" at byte 38 of its block, then
+        # the block number.
+        LC_ALL=C gawk -b -v start="$start" -v name="$name" '
+            BEGIN { nav = -1; RS = "\x00\x00\x01\xbf\x03\xd4\x00"; for (i = 0; i < 256; i++) ord[sprintf("%c", i)] = i }
+            {
+                if (nav >= 0 && length($0) >= 4) {
+                    navs++
+                    if (((ord[substr($0, 1, 1)] * 256 + ord[substr($0, 2, 1)]) * 256 + ord[substr($0, 3, 1)]) * 256 + ord[substr($0, 4, 1)] != start + nav) wrong++
+                }
+                at = pos + length($0); pos = at + length(RT)
+                nav = (RT != "" && at % 2048 == 38) ? (at - 38) / 2048 : -1
+            }
+            END {
+                if (wrong) printf "%s: %d of its %d NAV packs are not where they belong\n", name, wrong, navs
+                exit wrong > 0
+            }' "$file" || bad=1
+    done
+    return $bad
+}
+
 # Copy the DVD in $DEVICE, then transcode it in the background. The layout, ids
 # and resolutions are described at the top of this section.
 # Runs incrementally, like rip_cd: each finished stage leaves a .done file.
@@ -79,7 +117,7 @@ function rip_dvd {
 
 # Everything that needs the disc in the drive.
 function rip_dvd_disc {
-    local mnt disc rv udev="$INFO/udevadm.out"
+    local disc mnt udev="$INFO/udevadm.out"
     disc="$(disc_fingerprint)" || { echo "Can not read $DEVICE"; return 1; }
     check_readable || return 1
     mnt="$(dvd_mountpoint)" || { echo "Can not mount $DEVICE"; return 1; }
@@ -134,23 +172,102 @@ function rip_dvd_disc {
     breakpoint "Got disc info" "WORK_FOLDER DVD_LABEL ID_VOL" -n
 
     if [[ ! -f "$WORK_FOLDER/bin/.done" ]]; then
-        mkdir -p "$WORK_FOLDER/bin"
-        vobcopy --mirror -x -f --name "$DVD_ID" --input-dir "$mnt" \
-            --output-dir "$WORK_FOLDER/bin" -L "$LOGDIR" </dev/null
-        rv=$?
-        # vobcopy does not notice when the disc is swapped, and mixes the two.
-        if [[ "$(disc_fingerprint)" != "$disc" ]]; then
-            rm -rf "$WORK_FOLDER/bin/$DVD_ID"
-            echo "The disc was changed or removed while it was being copied. Deleted the copy."
-            return 1
-        fi
-        [[ $rv -eq 0 ]] || { echo "vobcopy failed"; return 1; }
-        # Don't trust the exit status alone: every file must be there, full size.
-        if ! diff <(list_video_ts "$mnt/VIDEO_TS") <(list_video_ts "$WORK_FOLDER/bin/$DVD_ID/VIDEO_TS"); then
-            echo "vobcopy output does not match the disc"
-            return 1
-        fi
-        : >"$WORK_FOLDER/bin/.done"
+        copy_dvd "$mnt" "$disc" || return 1
         breakpoint "Copied disc" "WORK_FOLDER" -n
+    elif [[ -f "$INFO/damage.tsv" ]]; then
+        repair_dvd "$disc" || return 1
     fi
+}
+
+# Copy the disc with dvdbackup. A block it can not read, it skips and leaves as
+# zeros. find_damage then says which titles that damages.   copy_dvd MOUNT DISC
+function copy_dvd {
+    local disc="$2" log="$LOGDIR/dvdbackup.log" mnt="$1" rv
+    command -v dvdbackup >/dev/null || { echo "Missing dvdbackup: sudo apt install dvdbackup"; return 1; }
+    rm -rf "$WORK_FOLDER/bin/$DVD_ID"   # an unfinished copy
+    mkdir -p "$WORK_FOLDER/bin"
+    echo "Copying the disc, see $log"
+    dvdbackup -M -r B -p -i "$DEVICE" -o "$WORK_FOLDER/bin" -n "$DVD_ID" </dev/null 2>&1 | tee "$log"
+    rv=${PIPESTATUS[0]}
+    echo
+    # The copy would mix two discs if this one was swapped.
+    if [[ "$(disc_fingerprint)" != "$disc" ]]; then
+        rm -rf "$WORK_FOLDER/bin/$DVD_ID"
+        echo "The disc was changed or removed while it was being copied. Deleted the copy."
+        return 1
+    fi
+    [[ $rv -eq 0 ]] || { echo "dvdbackup failed, see $log"; return 1; }
+    # Don't trust the exit status alone: every file must be there, full size.
+    if ! diff <(list_video_ts "$mnt/VIDEO_TS") <(list_video_ts "$WORK_FOLDER/bin/$DVD_ID/VIDEO_TS"); then
+        echo "The copy does not match the disc"
+        return 1
+    fi
+    if ! misplaced_blocks "$WORK_FOLDER/bin/$DVD_ID/VIDEO_TS"; then
+        echo "The copy has blocks in the wrong place. Is the dvdbackup in use the fixed one? See CLAUDE.md"
+        return 1
+    fi
+    dvdbackup_skipped "$log" "$WORK_FOLDER/bin/$DVD_ID/VIDEO_TS" | find_damage || return 1
+    tell_damage
+    : >"$WORK_FOLDER/bin/.done"
+}
+
+# Read the damaged areas of a copy again, from the disc in the drive: the same
+# disc cleaned, or another copy of it. dvdbackup copies each damaged title set
+# again into repair/, and each block it can read now replaces the zeros in bin/.
+# The titles whose damage changes are transcoded again.   repair_dvd DISC
+function repair_dvd {
+    local areas before bin="$WORK_FOLDER/bin/$DVD_ID/VIDEO_TS" disc="$1" log rv set tmp="$WORK_FOLDER/repair"
+    local file first last rez title what
+    command -v dvdbackup >/dev/null || { echo "Missing dvdbackup: sudo apt install dvdbackup"; return 1; }
+    before="$(cat "$INFO/damage.tsv")"
+    areas="$(cat "$INFO/skipped.tsv")"
+    for set in $(gawk '$4 != "-" && $4 != "menu" { print $1 }' <<<"$areas" | sort -u); do
+        log="$LOGDIR/repair-$set.log"
+        rm -rf "$tmp"
+        echo "The copy is damaged. Reading title set ${set:4:2} again, see $log"
+        dvdbackup -T "$((10#${set:4:2}))" -r B -p -i "$DEVICE" -o "$tmp" -n "$DVD_ID" </dev/null 2>&1 | tee "$log"
+        rv=${PIPESTATUS[0]}
+        echo
+        if [[ "$(disc_fingerprint)" != "$disc" ]]; then
+            rm -rf "$tmp"
+            echo "The disc was changed or removed while it was being read. Nothing was repaired."
+            return 1
+        fi
+        (( rv == 0 )) || { rm -rf "$tmp"; echo "dvdbackup failed, see $log"; return 1; }
+        if ! misplaced_blocks "$tmp/$DVD_ID/VIDEO_TS"; then
+            rm -rf "$tmp"
+            echo "What was read again has blocks in the wrong place. Nothing was repaired."
+            return 1
+        fi
+        areas="$(repaired_areas "$set" "$(dvdbackup_skipped "$log" "$tmp/$DVD_ID/VIDEO_TS")" <<<"$areas" \
+            | while read -r what file first last; do
+                if [[ "$what" == copy ]]; then
+                    copy_blocks "$tmp/$DVD_ID/VIDEO_TS" "$bin" "$file" "$first" "$last" || exit 1
+                else
+                    echo "$file $first $last"
+                fi
+            done)" || { rm -rf "$tmp"; echo "Can not copy the blocks read now into $bin"; return 1; }
+        rm -rf "$tmp"
+    done
+    find_damage <<<"$areas" || return 1
+    # A title whose damage changed was transcoded with zeros: do it again.
+    for title in $(gawk -F'\t' 'FILENAME == ARGV[1] { now[$1] = $2; next } now[$1] != $2 { print $1 }' \
+            <(cat "$INFO/damage.tsv" 2>/dev/null) <(echo "$before")); do
+        for rez in $DVD_REZ; do
+            rm -f "$(transcoded_file "$rez" "$DVD_LABEL" "$title")"
+        done
+    done
+    tell_damage
+}
+
+# Say which titles are damaged, if any.
+function tell_damage {
+    local percent title
+    if [[ ! -f "$INFO/damage.tsv" ]]; then
+        [[ -f "$INFO/skipped.tsv" ]] && echo "Some blocks could not be read, but no title plays them."
+        return 0
+    fi
+    while IFS=$'\t' read -r title _ _ percent _; do
+        echo "Title $title is damaged: $percent% could not be read."
+    done <"$INFO/damage.tsv"
 }

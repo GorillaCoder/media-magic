@@ -46,6 +46,45 @@ Nothing is found for a label such as `MRDEEDSGOESTOTOWN`. Perhaps look for the
 title in the disc menu, which is now read only for shows and for discs with
 several movies.
 
+## Report the dvdbackup bugs, and send the fixes
+
+Debian's dvdbackup 0.4.2-5 (Ubuntu 26.04 has 0.4.2-5build1, a rebuild) makes
+wrong copies when it skips blocks. No one has reported these bugs:
+
+- After a skip in `VTS_nn_2.VOB` or later, it seeks to the block number in the
+  whole title set, not in the part, and writes the rest of the part far past
+  its end. This affects `-r b`, `-r m` and `-r B`. It came with
+  `0001-Use-lseek-rather-than-writing-zeroes.patch`.
+- When the last blocks of a file are skipped, the file ends short. Same patch.
+- With `-r B`, each good read during the search is counted twice, so the file
+  ends that many blocks short, and those blocks are never read. It came with
+  `0002-Implement-binary-search-for-skipping-over-bad-data.patch`.
+- With `-r B`, an error at block 0 of a file breaks the search, and good blocks
+  are lost. Same patch.
+
+One related bug is reported: `-r B` can loop forever on one block,
+[LP #2163186](https://bugs.launchpad.net/ubuntu/+source/dvdbackup/+bug/2163186)
+(Ubuntu, 2026-08-10, still New). The same fix corrects it.
+
+The bugs are in Debian's patches, not in upstream (Launchpad), which has neither
+the seek nor `-r B`. So report them to Debian, and add a comment with the fix on
+LP #2163186.
+
+- Debian bugs: <https://bugs.debian.org/cgi-bin/pkgreport.cgi?src=dvdbackup>.
+  #810641 added `-r B`; #1016917 asks for better read error handling, but
+  describes neither bug.
+- Debian packaging: <https://salsa.debian.org/debian/dvdbackup>, for merge
+  requests that add the fixes to `debian/patches/`.
+- The fixes are in `~/repositories-3rd-party/dvdbackup`, one branch each, made
+  from `debian-0.4.2-5` (upstream `main` plus the Debian patches):
+  `fix-part-seek` and `fix-binary-search`. `media-magic` merges both, and is
+  the build in `~/bin`.
+- To show the bugs, run `DVDCopyBlocks` alone with a fake `DVDReadBlocks` that
+  fails on chosen blocks and writes each good block with its own number. The
+  Debian code failed 6 of 8 cases (2 loop forever); the merged fixes pass all.
+- One limit stays with `-r B`, by design: two bad areas in one 512-block read
+  skip the good blocks between them. Mention it, but it is not a bug.
+
 ## Explore: our own disc database (a separate project)
 
 Consider creating a database that others can use over the web.
@@ -135,6 +174,31 @@ could be loaded at once.
 - Show the CD queue in `rip.sh --status` (already in the status report item).
 - Tie in with "Tasks that know their version" above: each subtask a versioned
   task.
+
+## Sync CDs to the home server (sync.sh)
+
+sync.sh uploads only DVDs now. Add `~/CDs`, with the same rules: one disc at a
+time, the ripping box that holds a disc owns it (its copy replaces the server's
+copy), and a disc removed from the ripping box after its upload stays on the
+server.
+
+- What is on the server now: `CDs/` has 205 discs. Its top level also has
+  folders that look like the inside of one disc folder (`bin`, `flac-cd`,
+  `flac-tracks`, `info`, `log`, an import log) and two `work-*` folders: left
+  by an upload of a disc folder to the wrong place. The report must name them.
+- A CD is done when `flac-tracks/.done-tag` is there (beets has tagged it).
+- Its links: `by-<idtype>/` (by-mbdid, by-fdbid, by-isrc ...), `by-artist-title/`,
+  `jellyfin/` and `jellyfin-susan/`. The Jellyfin links point to folders
+  (`flac-tracks/flac/ARTIST/ALBUM`), not to files.
+- Labels can start with a dot (`MBDID:.Ysixg7f...`): globs must still find them.
+- `beets/musiclibrary.db` belongs to the ripping box: do not upload it. Decide
+  what to do with beets after `--remove-local-after-upload`: the ripping box's
+  library then names files that are gone. Perhaps the server keeps its own
+  beets library.
+- Busy: abcde or cdparanoia copying the CD, or the import (once CD processing
+  is queued, see "Queue CD processing after the copy").
+- Put the CD functions (cd_copied, cd_links ...) in cd-copy.sh, as the DVD ones
+  are in the dvd-*.sh files, and add CD cases to tests/test-sync.sh.
 
 ## Keep the user's own details of a DVD (like more.tags for CDs)
 
