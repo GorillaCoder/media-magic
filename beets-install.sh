@@ -20,7 +20,6 @@ $(for p in $PLUGINS; do echo "    - $p"; done)
 
 
 cat >~/.config/beets/config.yaml <<EOF
-EOF
 directory: ~/CDs/beets-media
 library: ~/CDs/beets/musiclibrary.db
 
@@ -301,4 +300,6 @@ lyrics:
     # format: The name of the format to transcode to when none is specified on the command line. Default: mp3.
 
     # formats: A set of formats and associated command lines for transcoding each.
+EOF
 
+# vim:ft=bash:foldmethod=marker:commentstring=#%s:foldclose=all:expandtab:sw=4:ts=4:sts=4
