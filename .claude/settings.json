@@ -3,6 +3,7 @@
     "allow": [
       "Read(~/DVDs/**)",
       "Read(~/CDs/**)",
+      "Read(//tmp/claude/**)",
 
       "Bash(grep *)",
       "Bash(awk *)",
