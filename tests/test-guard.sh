@@ -12,7 +12,7 @@
 # TEST_ROOT must not be a tmpfs: a tmpfs is memory, and a test that goes wrong may fill it until the OOM killer stops
 # some program(s).
 
-TEST_ROOT="${TEST_ROOT:-/var/tmp/claude-media-magic}"
+TEST_ROOT="${TEST_ROOT:-/tmp/claude/media-magic/test}"
 TEST_MAX_MB="${TEST_MAX_MB:-100}"
 
 function guard_stop { echo "TEST STOPPED: $*" >&2; exit 99; }
