@@ -184,7 +184,7 @@ function copy_dvd {
     rm -rf "$WORK_FOLDER/bin/$DVD_ID"   # an unfinished copy
     mkdir -p "$WORK_FOLDER/bin"
     echo "Copying the disc, see $log"
-    dvdbackup -M -r B -p -i "$DEVICE" -o "$WORK_FOLDER/bin" -n "$DVD_ID" </dev/null 2>&1 | tee "$log"
+    dvdbackup -M -r B -S 65536 -p -i "$DEVICE" -o "$WORK_FOLDER/bin" -n "$DVD_ID" </dev/null 2>&1 | tee "$log"
     rv=${PIPESTATUS[0]}
     echo
     # The copy would mix two discs if this one was swapped.

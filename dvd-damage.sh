@@ -23,8 +23,8 @@
 # title), and about how many seconds are lost. The file is there only while a title is damaged, so it marks damaged
 # discs.
 
-DVD_DAMAGE_MAIN=2    # percent: a movie or episode more damaged is not transcoded
-DVD_DAMAGE_OTHER=3   # percent: the same for any other title
+: "${DVD_DAMAGE_MAIN:=3}"    # percent: a movie or episode more damaged is not transcoded
+: "${DVD_DAMAGE_OTHER:=5}"   # percent: the same for any other title
 
 # gawk functions to read an IFO file, given as the numbers that od -tu1 prints.
 IFO_AWK='

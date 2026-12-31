@@ -50,10 +50,11 @@ dvdbackup must be the fixed build in ~/bin (~/repositories-3rd-party/dvdbackup, 
 writes blocks in the wrong place after a skip in VTS_nn_2.VOB and later, ends a file short, and can loop forever.
 
 dvdbackup skips a block it can not read, and leaves zeros in its place. Copy protection puts such blocks where no
-player goes, so a skipped area is damage only if libdvdnav plays it. A movie or episode more than 2% damaged
-(DVD_DAMAGE_MAIN), or another title more than 3% (DVD_DAMAGE_OTHER), is not transcoded. Insert a damaged disc again,
+player goes, so a skipped area is damage only if libdvdnav plays it. A movie or episode more than 3% damaged
+(DVD_DAMAGE_MAIN), or another title more than 5% (DVD_DAMAGE_OTHER), is not transcoded. Insert a damaged disc again,
 cleaned, or another copy of it, and its damaged title sets are read again: the blocks read now replace the zeros, and
-the titles that change are transcoded again.
+the titles that change are transcoded again. The first copy skips ever more blocks past an area it can not read
+(dvdbackup -S), so a damaged disc takes hours, not days. Reading it again tries every block.
 
     info/skipped.tsv           the areas dvdbackup skipped, and what plays them
     info/damage.tsv            the damaged titles. Only there while there are any.

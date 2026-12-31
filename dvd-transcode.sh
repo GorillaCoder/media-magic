@@ -179,7 +179,7 @@ TRANSCODER_PID_FILE="$DVDS/queue/transcoder.pid"
 function transcoder_running {
     local pid
     pid="$(cat "$TRANSCODER_PID_FILE" 2>/dev/null)" && [[ "$pid" =~ ^[0-9]+$ ]] || return 1
-    tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -qE -- '/dvd-transcode\.sh|\.sh --transcoder'
+    tr '\0' ' ' 2>/dev/null <"/proc/$pid/cmdline" | grep -qE -- '/dvd-transcode\.sh|\.sh --transcoder'
 }
 
 # Start the transcoder, unless it is running. The queue lock makes this safe against a transcoder that is just deciding
