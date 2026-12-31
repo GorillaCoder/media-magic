@@ -4,6 +4,8 @@
       "Read(~/DVDs/**)",
       "Read(~/CDs/**)",
       "Read(//tmp/claude/**)",
+      "Read(~/repositories-3rd-party/dvdbackup/src/**)",
+      "Edit(~/repositories-3rd-party/dvdbackup/src/**)",
 
       "Bash(grep *)",
       "Bash(awk *)",
