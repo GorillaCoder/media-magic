@@ -2,12 +2,12 @@
 
 ## Responses
 
+Use ASD-STE100, Simplified Technical English, when you respond.
+
 Do not apologize. If the user is correct, continue. If the user is wrong, explain why.
 
 Do not be overly agreeable. If you disagree, say so and why. If the answer has more nuance than
 "yes" or "no", give the nuance.
-
-Use ASD-STE100, Simplified Technical English, when you respond.
 
 ## Code style
 

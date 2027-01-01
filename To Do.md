@@ -24,6 +24,35 @@ them it can reach, or else with the name in the volume label, and `--choose LABE
 vobcopy retries an unreadable spot forever: it hung for over an hour on one spot of *Holiday Inn*. Stop the copy if it
 makes no progress for some minutes, and say so.
 
+## Continue an unfinished DVD copy
+
+A copy that stops before it ends is now thrown away, and the next copy starts from the beginning. Continue it from where
+it stopped instead, whatever stopped it:
+
+- A sleep. On 2026-12-31 the laptop went to sleep on battery (idle suspend) during the copy of `APOLLO69`. On resume the
+  USB drive was reset, and every read after that failed, probably because the drive forgot the CSS authentication.
+  dvdbackup -S padded the rest of `VTS_02` with zeros, so 56% of the film was recorded as damage. Inserting the disc
+  again repaired it, but only because the user noticed.
+- An eject, a kill or a crash. The same day the copy of `A_NIGHT_AT_THE_MUSEUM_D1_FF` took too long on a damaged area,
+  and the disc was ejected after 2.5 hours. The 5 GB already copied was deleted.
+
+Do not stop the computer from sleeping (`systemd-inhibit --what=sleep:idle`): if the power cable comes off, the copy
+drains the battery and the laptop may go down hard.
+
+- Detect a sleep: after the copy, look for `PM: suspend exit` in `journalctl -k --since START`. Then continue at once,
+  with the disc still in the drive and the same DVDID.
+- Keep an unfinished copy. `copy_dvd` now deletes it (`rm -rf "$WORK_FOLDER/bin/$DVD_ID"   # an unfinished copy`). Keep
+  it when the same DVDID comes back, and continue it.
+- Keep the old logs. A new copy now writes over `log/dvdbackup.log`, which lost the record of where the first Museum
+  copy stopped and what it skipped. Use a new log for each run (e.g. `dvdbackup-2.log`), or one that only grows.
+- Know where it stopped: put the time on each line of the dvdbackup log, so the last block written before the stop, or
+  before the sleep, is known.
+- Continue from that block, not from the start of the title set or the disc. This probably needs a new dvdbackup option
+  in the fork, such as `--from=BLOCK`, `--continue` or `--resume`. Design to be discussed.
+- Areas skipped before the stop stay zeros and are in skipped.tsv. A repair can still read them again later.
+- Until then, after a sleep, the fallback is `repair_dvd` on the title sets copied after the sleep. It reads each whole
+  title set again.
+
 ## Clean up after failed rips
 
 A rip that fails early leaves its `~/DVDs/work-NNN` folder behind on purpose, so that the failure can be examined later.
@@ -110,12 +139,17 @@ It runs 10.11.8, set in `~/Services/jellyfin-linuxserver/compose.yaml`.
   waiting.
 - CDs being ripped. It only shows DVDs now.
 
-## Keep the Iron Man extra
+## Name the audio tracks
 
-Title 2 of Iron Man (2008), `DVDID:e58d0bbd538c3b3a`, is a 24 minute extra (probably a featurette). rip.sh skipped it,
-as less than half as long as the film. Find its name, then keep it:
+In the .mkv copies, audio tracks have only a language, so Jellyfin shows a commentary as one more "English" track.
+Apollo 13 (`DVDID:21595b0be04eba71`) title 1 has `en fr es en en`: the last two are the commentaries by Ron Howard and
+by Jim and Marilyn Lovell. lsdvd already saves `content: Comments1` and `Comments2` for them in `info/titles.json`.
 
-    rip.sh --choose DVDID:e58d0bbd538c3b3a title 2 extra "NAME"
+- Name each track in the FULL copy, e.g. "Commentary: Ron Howard", and mark commentaries with the Matroska
+  `flag-commentary`.
+- Find what each track is: the DVD's own audio code (the IFO says whether a track is a commentary; lsdvd shows it as
+  `content`), then TheDiscDb if it says, then `--choose LABEL title N audio N "NAME"`. Show the tracks in report.md.
+- MEDIUM keeps only the primary track. Make sure a commentary is never chosen as that track.
 
 ## Tasks that know their version (CDs and DVDs)
 

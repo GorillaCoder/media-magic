@@ -46,9 +46,10 @@ function check_readable {
     (( bad == 0 )) || echo "WARNING: $bad of $tried spots can not be read. Parts of the copy may be damaged."
 }
 
-# List VIDEO_TS file names and sizes, to compare a copy with its disc.
+# List the names and sizes of the VIDEO_TS files that hold data, to compare a copy with its disc. dvdbackup does not
+# make a file for an empty one, such as the menu VTS_nn_0.VOB of a title set with no menu.
 function list_video_ts {
-    find "$1" -maxdepth 1 -type f -printf '%f %s\n' | tr '[:lower:]' '[:upper:]' | sort
+    find "$1" -maxdepth 1 -type f -size +0 -printf '%f %s\n' | tr '[:lower:]' '[:upper:]' | sort
 }
 
 # Check that every NAV pack of a copy is where it belongs. A NAV pack starts each piece of video and holds its own block
