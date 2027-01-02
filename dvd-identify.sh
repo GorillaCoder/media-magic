@@ -293,13 +293,33 @@ function guess_titles {
 }
 
 # Print the titles with any choices applied: title, seconds, type, reason, chapters, audio, subtitles, name. The name is
-# "-" unless the user gave one.
+# "-" unless the user gave one. A chapter chosen on its own, as 3.1 for chapter 1 of title 3, follows its title. Its
+# line in choices.tsv has its length too.
 function dvd_titles {
     touch "$WORK_FOLDER/info/choices.tsv"
-    gawk -F'\t' -v OFS='\t' 'FILENAME == ARGV[1] { type[$1] = $2; name[$1] = $3; next }
+    gawk -F'\t' -v OFS='\t' '
+        FILENAME == ARGV[1] {
+            type[$1] = $2; name[$1] = $3
+            if ($1 ~ /\./) length_of[$1] = $4
+            next
+        }
         $1 in type { $3 = type[$1]; $4 = "chosen by you" }
-        { print $0, ($1 in name && name[$1] != "" ? name[$1] : "-") }' \
+        {
+            print $0, ($1 in name && name[$1] != "" ? name[$1] : "-")
+            for (c = 1; c < 100; c++) {
+                t = $1 "." c
+                if (t in length_of)
+                    print t, length_of[t], type[t], "chosen by you", 1, $6, $7, (name[t] != "" ? name[t] : "-")
+            }
+        }' \
         "$WORK_FOLDER/info/choices.tsv" "$WORK_FOLDER/info/guess.tsv"
+}
+
+# Print the length in seconds of chapter C of title T, from lsdvd: chapter_seconds T C
+function chapter_seconds {
+    jq -r --argjson t "$((10#$1))" --argjson c "$((10#$2))" \
+        '.track[] | select(.ix == $t) | .chapter[] | select(.ix == $c) | .length' \
+        "$WORK_FOLDER/info/titles.json" 2>/dev/null
 }
 
 # Write info/titles.tsv, the titles to transcode, from the guesses and choices. Trailers are not transcoded.
@@ -576,7 +596,7 @@ function set_media {
 
 # Change what was decided about a disc. The commands are in its report.md.
 function choose_dvd {
-    local label="$1" what="$2" value="$3" type="$4" name="$5" info conf line rez seconds file
+    local label="$1" what="$2" value="$3" type="$4" name="$5" chapter info conf line rez seconds file
     load_dvd "$label" || return 1
     info="$WORK_FOLDER/info" conf="$WORK_FOLDER/info/media.conf"
     if [[ "$what" != @(search|name) && ! -f "$conf" ]]; then create_media_conf "$conf" || return 1; fi
@@ -599,14 +619,21 @@ function choose_dvd {
             set_media MAIN ""
             sed -i '/^# NOT SURE/d' "$conf" ;;
         title)
-            seconds="$(gawk -F'\t' -v t="$value" '$1 "" == t { print $2 }' "$info/guess.tsv")"
+            # A chapter of a title, as 3.1, is a title of its own.
+            if [[ "$value" =~ ^([0-9]+)\.([0-9]+)$ ]]; then
+                chapter="$(chapter_seconds "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")" seconds="$chapter"
+            else
+                seconds="$(gawk -F'\t' -v t="$value" '$1 "" == t { print $2 }' "$info/guess.tsv")"
+            fi
             [[ -n "$seconds" ]] || { echo "There is no title $value"; return 1; }
             [[ "$type" == @(movie|episode|extra|audio-only|trailer|skip) ]] \
                 || { echo "Not a type: $type. Use movie, episode, extra, audio-only, trailer or skip."; return 1; }
+            # An episode can be given its number, and then its name: title 3.1 episode S01E14 "NAME".
+            [[ "$type" == episode && "$name" =~ ^S[0-9]+E[0-9]+(-E[0-9]+)?$ ]] && name+="${6:+ $6}"
             name="$(tr -d '\\/:*?"<>|\t\n' <<<"$name")"
             {
                 gawk -F'\t' -v t="$value" '$1 "" != t' "$info/choices.tsv"
-                printf '%s\t%s\t%s\n' "$value" "$type" "$name"
+                printf '%s\t%s\t%s%s\n' "$value" "$type" "$name" "${chapter:+$'\t'$chapter}"
             } >"$info/choices.new" && mv "$info/choices.new" "$info/choices.tsv" || return 1
             write_titles
             [[ "$type" == movie   ]] && set_media KIND movie
@@ -643,8 +670,8 @@ function choose_dvd {
             # The part of a movie on several discs. 0: the whole movie.
             [[ "$value" =~ ^[0-9]+$ ]] || { echo "Not a number: $value"; return 1; }
             if (( 10#$value )); then set_media PART "$((10#$value))"; else set_media PART ""; fi ;;
-        *)  echo "Usage: $TROGNAME.sh --choose LABEL title N TYPE [NAME] | match N | search [NAME] |" \
-                 "name movie|show \"NAME (YEAR)\" | season N | first-episode N | part N"
+        *)  echo "Usage: $TROGNAME.sh --choose LABEL title N[.CHAPTER] TYPE [SnnEnn] [NAME] |" \
+                 "match N | search [NAME] | name movie|show \"NAME (YEAR)\" | season N | first-episode N | part N"
             return 1 ;;
     esac
     jellyfin_dvds "$label"

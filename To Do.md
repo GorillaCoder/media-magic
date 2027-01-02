@@ -217,3 +217,78 @@ ripping box after its upload stays on the server.
 - `--choose season N` and the like could write to this file, as
   `--choose title` writes to choices.tsv.
 - Use the same format for CDs and DVDs, if possible.
+
+## Run the ripper in a container (Podman, and Docker where there is no Podman)
+
+For other boxes: the media box, a dedicated ripper box, or another person's computer. Not the home server. It may run
+headless. One image, for CDs and DVDs, that both Podman and Docker can build and run. Docker is only for the user's own
+machines that do not have Podman. Drafts in review: `media-magic-dev` mounts the project from the host, and
+`media-magic` is built on it and copies the project in.
+
+- Rootless Podman with `--userns=keep-id`. Docker with `--user $(id -u):$(id -g) --group-add cdrom`.
+- The drive: `--device /dev/sr0`. A USB drive that is unplugged and plugged in again needs a restart of the container,
+  or `--device-cgroup-rule='b 11:* rmw'` with a bind of `/dev`.
+- Mount `~/DVDs`, `~/CDs`, `~/.config/media-magic` and `~/.config/beets` at the same paths as on the host.
+- `--init`, so the background transcoder and its `exec` of itself are reaped.
+- Run `--status`, `--choose` and the like inside the container (`podman exec`), perhaps with a small host wrapper. The
+  pid in `transcoder.pid` is a container pid. Never run rip.sh on the host and in a container at the same time.
+- First version: bind `/run/udev:ro` and `/run/media/$USER:rslave`, and use the desktop's automount. No code change.
+- Headless: rip.sh must not need a mount of the disc. Read the IFO files for the DVDID and the check of the copy with
+  libdvdread or a UDF reader. Check for a disc with the `CDROM_DRIVE_STATUS` ioctl, not `udevadm`. This also removes
+  gvfs from the path, which hung on the UDF folder of `THE_MATRIX_16X9LB_N_AMERICA`.
+- For now the image copies the host's `~/bin/dvdbackup` and `libdvdcss.so.2`, built for the same Ubuntu. A possibility
+  for later: a multi-stage build that builds the dvdbackup fork (branch `media-magic`) and libdvdcss from source, so
+  the image holds everything and needs nothing from the host.
+- Headless CDs: beets runs with `import.quiet: yes`, so it asks nothing: it takes a strong match, and by default skips
+  an album with none (`quiet_fallback: skip`). rip.sh then still writes `.done-tag`, so a skipped album is never tagged.
+  Use `quiet_fallback: asis` to keep abcde's tags as the guess, note each album that was not a strong match, and let a
+  human review those later on a box with a terminal (`beet import --from-logfile`). See "Queue CD processing after the
+  copy", whose note that `beet import --autotag` asks questions is not true with this config. The beets library
+  (`musiclibrary.db`) is on the ripping box: decide where it lives when there are several.
+- sync.sh stays on the host, or gets only its one ssh key, read-only.
+
+## Variants of a movie: full screen, widescreen, theatrical, special, extended
+
+A disc, or several discs, can hold more than one version of the same movie. rip.sh links only the first one it finds
+("Not linked, another disc already has ..."), or links the other as an extra ("Movie 10").
+
+- Give each variant its own name, and link each one as a separate movie in Jellyfin, for now by hand:
+  `Star Wars: Episode IV – A New Hope, Special Edition (1977)` (`A_NEW_HOPE`, 124 min) beside the 1977 cut
+  (`STAR_WARS`, 121 min), and `Monsters, Inc., Full Screen (2001)` (title 10 of `DVDID:18da9a921170e3fa`, 4:3).
+- Add a variant to `--choose`, e.g. `--choose LABEL title N variant "Full Screen"`, and guess it where the disc says:
+  the aspect ratio in lsdvd (4:3 or 16:9) beside a title of the same length, and words in the volume label (`FF`,
+  `WS`, `4X3`, `16X9`, `LETTERBOX`, `EXT`).
+- Later, perhaps put the variants in one folder as Jellyfin versions (`Movie (Year) - Variant.mkv`).
+
+## Split a title that holds several things
+
+A chapter can now be chosen as a title of its own (`--choose LABEL title 3.1 episode S01E14 "NAME"`), and is
+transcoded from `split/LABEL-t03c01.mkv` if there is one. Still to do:
+
+- Make the split files in rip.sh: `ffmpeg -f dvdvideo -preindex 1 -title 3 -chapter_start 1 -chapter_end 1 -i bin/ID
+  -map 0 -c copy`. For Topper (`DVDID:75ae3ed034646ab8`) this was done by hand.
+- Find other titles that hold several episodes: chapters that are each as long as an episode, or the same opening
+  more than once. Where the chapters do not match the episodes, split at the times where a new opening starts.
+
+## Discs not yet copied, missing episodes, and damage
+
+Not finished: insert each again to copy it. `Mansfield_Park_Side_A`, `WEST_WING_S6_D1`, `WEST_WING_S6_D2`,
+`WEST_WING_S6_D4` and `HARRY_POTTER_5_ORDER_PHOENIX`.
+
+Not yet inserted at all, as far as the episode gaps and the disc sets show:
+
+- The West Wing: season 1 discs 1, 3 and 5 (episodes 1–4, 9–12, 17–19); season 2 discs 3 and 5 (9–12, 17–19); season
+  3 disc 6 (19–22); season 4 disc 5 (17–20); season 5 discs 1 and 2 (1–8); season 6 discs 1, 2, 4 and 6 (1–8, 12–15,
+  20–22); season 7 disc 3 (8–11).
+- The Right Stuff: the second part (the copy `DVDID:b53e18cb6bab0982` holds 101 of its 193 minutes).
+- The Pink Panther: disc 2 of 2 (`THE_PINK_PANTHER_LETTERBOX-1of2` is disc 1).
+
+Damaged:
+
+- Middlemarch A (`DVDID:e10d62ccb0d620e1`): titles 3 and 4 (episodes 2 and 3) are 64.5% and 68.7% zeros, and are not
+  transcoded. Find another copy of the disc. Inserting this one again reads every damaged block again, and may take
+  days.
+- Night at the Museum (`A_NIGHT_AT_THE_MUSEUM_D1_FF`, `DVDID:76c7cd7706820e1e`): title 1, the film, is 22.0% zeros,
+  and is not transcoded. Clean the disc and insert it again, or try the widescreen disc.
+- Middlemarch B title 4 (0.37%) and Pirates of the Caribbean: Dead Man's Chest title 1 (0.01%) are within the limits
+  and transcoded.

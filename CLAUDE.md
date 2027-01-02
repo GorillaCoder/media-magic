@@ -68,6 +68,8 @@ One transcode runs at a time, in the background. Before each one the queues are 
 FULL, then LOW.
 A single transcoder does them, started when needed; its pid is in ~/DVDs/queue/transcoder.pid. It is dvd-transcode.sh,
 which after each title runs itself again with exec, so the newest code does the next one.
+While ~/DVDs/queue/transcode.pause is there, the transcoder stops after the title it is on, and starts no other.
+Delete it to continue: the next disc queued, or --transcode, starts the transcoder again.
 --status shows what is being copied, how far along it is, and the queue in order.
 
 Subtitles: FULL keeps every language, MEDIUM keeps English only, LOW has none.
@@ -98,6 +100,10 @@ it.
 Every title is guessed to be a movie, episode, extra, audio-only or skip, from those, its length and the season in the
 volume label. Audio-only extras are recognised by a frozen picture. A title can also be chosen to be a trailer.
 Trailers and skipped titles are not transcoded.
+A chapter can be chosen as a title of its own, as 3.1 for chapter 1 of title 3, when one title holds several
+episodes. An episode can be given its number: --choose LABEL title 3.1 episode S01E14 "NAME". A chapter is transcoded
+from split/LABEL-t03c01.mkv, a copy of it with the streams unchanged, if there is one, otherwise from bin/. Its copies
+are named -t03c01.mkv.
 
     info/known.tsv             what TheDiscDb says each title is, if anything
     info/found.tsv             what Wikidata and TVmaze found for the name

@@ -26,13 +26,15 @@ function check_length {
 # ("invalid PTS" in its log).
 function add_subtitles {
     local file="$1" title="$2" seconds="$3" lang="$4" new="${1%.mkv}.subs.mkv" index codec disc
-    local maps=(-map 0:v -map 0:a)
+    local chapter=() maps=(-map 0:v -map 0:a)
+    # A chapter, as 3.1: only that chapter of the title. -preindex finds where it starts exactly.
+    [[ "$title" == *.* ]] && chapter=(-chapter_start "${title#*.}" -chapter_end "${title#*.}" -preindex 1)
     # Keep other kinds, i.e. closed captions, from HandBrake.
     while IFS=, read -r index codec; do
         [[ "$codec" == dvd_subtitle ]] || maps+=(-map "0:$index")
     done < <(ffprobe -v error -select_streams s -show_entries stream=index,codec_name -of csv=p=0 "$file")
     # The wanted subtitles on the disc, by language.
-    disc="$(ffprobe -v error -f dvdvideo -title "$title" -select_streams s \
+    disc="$(ffprobe -v error -f dvdvideo -title "${title%%.*}" "${chapter[@]}" -select_streams s \
         -show_entries stream=index:stream_tags=language -of csv=p=0 \
         "$WORK_FOLDER/bin/$DVD_ID" 2>>"$LOGDIR/subtitles.log")" || return 1
     while IFS=, read -r index codec; do
@@ -40,7 +42,7 @@ function add_subtitles {
     done <<<"$disc"
 
     if nice -n 10 ffmpeg -nostdin -v error -y -i "$file" \
-            -f dvdvideo -title "$title" -i "$WORK_FOLDER/bin/$DVD_ID" "${maps[@]}" \
+            -f dvdvideo -title "${title%%.*}" "${chapter[@]}" -i "$WORK_FOLDER/bin/$DVD_ID" "${maps[@]}" \
             -c copy -map_metadata 0 -map_chapters 0 -disposition:s 0 "$new" 2>>"$LOGDIR/subtitles.log" \
         && check_length "$new" "$seconds"
     then
@@ -51,13 +53,20 @@ function add_subtitles {
     fi
 }
 
-# handbrake TITLE SECONDS OUTPUT OPTION...   Encode one title and check it.
+# handbrake TITLE SECONDS OUTPUT OPTION...   Encode one title, or one chapter of it (3.1), and check it.
 # dvdnav follows the disc's commands, and some end a title early (e.g. after a
 # 2 s first cell). If the length is wrong, try again reading the cells in order.
+# A chapter is read from its split file if there is one, else from the copy of the disc.
 function handbrake {
-    local title="$1" seconds="$2" out="$3" nav; shift 3
-    for nav in "" --no-dvdnav; do
-        nice -n 10 HandBrakeCLI -i "$WORK_FOLDER/bin/$DVD_ID" -t "$title" -f av_mkv --markers \
+    local nav navs=("" --no-dvdnav) out="$3" seconds="$2" split title="$1"
+    local source=(-i "$WORK_FOLDER/bin/$DVD_ID" -t "${title%%.*}")
+    shift 3
+    if [[ "$title" == *.* ]]; then
+        split="$(split_file "${WORK_FOLDER##*/}" "$title")"
+        if [[ -f "$split" ]]; then source=(-i "$split") navs=(""); else source+=(-c "${title#*.}"); fi
+    fi
+    for nav in "${navs[@]}"; do
+        nice -n 10 HandBrakeCLI "${source[@]}" -f av_mkv --markers \
             ${nav:+"$nav"} --comb-detect --decomb "$@" -o "$out" </dev/null >/dev/null 2>>"$LOGDIR/handbrake.log" \
             || continue
         # HandBrake can exit 0 after a failed encode, so check the length too.
@@ -110,15 +119,27 @@ function queue_dvd {
     for rez in $DVD_REZ; do
         while IFS=$'\t' read -r title seconds; do
             [[ -f "$(transcoded_file "$rez" "$label" "$title")" ]] && continue
-            too_damaged "$title" "${types[$title]}" && continue
+            too_damaged "${title%%.*}" "${types[$title]}" && continue
             queue_edit add "$rez" "$label"$'\t'"$title"$'\t'"$seconds" || return 1
         done <"$WORK_FOLDER/info/titles.tsv"
     done
 }
 
+# Print the part of a file name that tells a title: t03 for title 3, t03c01 for its chapter 1 (3.1).
+function title_tag {
+    local chapter=
+    [[ "$1" == *.* ]] && chapter="$(printf 'c%02d' "$((10#${1#*.}))")"
+    printf 't%02d%s' "$((10#${1%%.*}))" "$chapter"
+}
+
 # Print where a transcoded title goes: transcoded_file REZ LABEL TITLE
 function transcoded_file {
-    printf '%s/by-label/%s/HandBrake-%s/%s-t%02d.mkv\n' "$DVDS" "$2" "$1" "$2" "$3"
+    printf '%s/by-label/%s/HandBrake-%s/%s-%s.mkv\n' "$DVDS" "$2" "$1" "$2" "$(title_tag "$3")"
+}
+
+# Print where a chapter, copied out of its title with its streams unchanged, is kept: split_file LABEL TITLE.CHAPTER
+function split_file {
+    printf '%s/by-label/%s/split/%s-%s.mkv\n' "$DVDS" "$1" "$1" "$(title_tag "$2")"
 }
 
 # Print the next job as REZ<TAB>line, from the first queue that has one.
@@ -173,6 +194,9 @@ function transcode_dvds {
 
 # One transcoder works through the queues, in the background. Its pid is in $DVDS/queue/transcoder.pid while it runs.
 TRANSCODER_PID_FILE="$DVDS/queue/transcoder.pid"
+# While this file is there, the transcoder stops after the title it is on, and starts no other. Delete it to continue:
+# the next disc queued, or rip.sh --transcode, starts the transcoder again.
+TRANSCODER_PAUSE_FILE="$DVDS/queue/transcode.pause"
 
 # Is the transcoder running? The pid must still be a dvd-transcode.sh, or a transcoder started by an older rip.sh
 # (rip.sh --transcoder), not a reused one.
@@ -215,8 +239,12 @@ function transcoder {
         # Under the queue lock, so that a title queued meanwhile is not missed.
         job="$( {
             flock 8 || exit 1
-            next_job && exit
-            # Nothing to do: stop. A disc queued from now on starts a new one.
+            if [[ -e "$TRANSCODER_PAUSE_FILE" ]]; then
+                echo >&2 "$(date '+%F %T') paused: $TRANSCODER_PAUSE_FILE is there"
+            else
+                next_job && exit
+            fi
+            # Nothing to do, or paused: stop. A disc queued from now on starts a new one.
             [[ "$(cat "$TRANSCODER_PID_FILE" 2>/dev/null)" == $$ ]] && rm -f "$TRANSCODER_PID_FILE"
             exit 1
         } 8>"$DVDS/queue/.lock" )" || return 0

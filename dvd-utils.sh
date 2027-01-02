@@ -98,6 +98,8 @@ function get_dvd_id {
 # FULL, then LOW.
 # A single transcoder does them, started when needed; its pid is in ~/DVDs/queue/transcoder.pid. It is dvd-transcode.sh,
 # which after each title runs itself again with exec, so the newest code does the next one.
+# While ~/DVDs/queue/transcode.pause is there, the transcoder stops after the title it is on, and starts no other.
+# Delete it to continue: the next disc queued, or --transcode, starts the transcoder again.
 # --status shows what is being copied, how far along it is, and the queue in order.
 #
 # Subtitles: FULL keeps every language, MEDIUM keeps English only, LOW has none.
@@ -128,6 +130,10 @@ function get_dvd_id {
 # Every title is guessed to be a movie, episode, extra, audio-only or skip, from those, its length and the season in the
 # volume label. Audio-only extras are recognised by a frozen picture. A title can also be chosen to be a trailer.
 # Trailers and skipped titles are not transcoded.
+# A chapter can be chosen as a title of its own, as 3.1 for chapter 1 of title 3, when one title holds several
+# episodes. An episode can be given its number: --choose LABEL title 3.1 episode S01E14 "NAME". A chapter is transcoded
+# from split/LABEL-t03c01.mkv, a copy of it with the streams unchanged, if there is one, otherwise from bin/. Its copies
+# are named -t03c01.mkv.
 #
 #     info/known.tsv             what TheDiscDb says each title is, if anything
 #     info/found.tsv             what Wikidata and TVmaze found for the name
@@ -351,6 +357,8 @@ function show_status {
 
     echo
     echo "Transcode queue, in order:"
+    [[ -e "$TRANSCODER_PAUSE_FILE" ]] \
+        && echo "  PAUSED after the title being transcoded now. To continue: rm $TRANSCODER_PAUSE_FILE"
     encoders="$(pgrep -af '^([^ ]*/)?(HandBrakeCLI|ffmpeg) ')"
     for rez in $DVD_REZ; do
         while IFS=$'\t' read -r label title seconds; do
@@ -421,7 +429,7 @@ function write_report {
     conf="$WORK_FOLDER/info/media.conf"
     report="$WORK_FOLDER/info/report.md"
     [[ -f "$conf" ]] && source "$conf"
-    [[ -n "$TITLE" && ( "$KIND" != show || ( -n "$SEASON" && -n "$FIRST_EPISODE" ) ) ]] && ready=1
+    media_ready && ready=1
     {
         printf '# %s\n\n' "${ID_VOL:-$label}${DVD_VOLUME:+, volume $DVD_VOLUME}"
         printf 'Written %s. Rewritten after every change, so do not edit it.\n\n' "$(date '+%F %T')"
@@ -471,6 +479,8 @@ function write_report {
         echo 'A title can be a movie, episode, extra, audio-only, trailer or skip. Extras and'
         printf 'trailers can have a name, and so can each movie on a disc with several:\n\n'
         printf '    %s title 2 extra "Making of"\n    %s title 2 movie "NAME (YEAR)"\n' "$me" "$me"
+        printf '\nA chapter is a title of its own, as 3.1 for chapter 1 of title 3, and an episode can be given its\n'
+        printf 'number:\n\n    %s title 3.1 episode S01E14 "NAME"\n' "$me"
         while IFS=$'\t' read -r title seconds type why chapters audio subs given; do
             printf '\n### Title %s: %s%s\n\n' "$title" "$type" "$([[ "$given" != - ]] && echo ", \"$given\"")"
             echo "- Why: $why"
@@ -478,13 +488,14 @@ function write_report {
                 $((${seconds%.*} / 3600)) $((${seconds%.*} / 60 % 60)) $((${seconds%.*} % 60)) \
                 "$chapters" "$audio" "$subs"
             over=
-            if read -r percent at lost < <(title_damage "$title"); then
+            # A chapter, as 3.1, has the damage of its title.
+            if read -r percent at lost < <(title_damage "${title%%.*}"); then
                 limit="$(damage_limit "$type")"
                 near="$(printf '%d:%02d:%02d' $((at / 3600)) $((at / 60 % 60)) $((at % 60)))"
                 echo "- Damaged: $percent%, about $lost s near $near. The limit is $limit%."
                 if [[ "$type" == skip ]]; then
                     :
-                elif too_damaged "$title" "$type"; then
+                elif too_damaged "${title%%.*}" "$type"; then
                     over=1
                     problems+="- Title $title is $percent% damaged, more than the limit of $limit%, so it is not"
                     problems+=" transcoded. Clean the disc, or find another copy of it, and insert it:"

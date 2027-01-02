@@ -41,11 +41,19 @@ function episode_names {
     echo "$file"
 }
 
+# Has media.conf, as sourced, what Jellyfin needs? A show needs its season and first episode, unless each episode was
+# given its number, as S01E14.
+function media_ready {
+    [[ -n "$TITLE" ]] || return 1
+    [[ "$KIND" != show || ( -n "$SEASON" && -n "$FIRST_EPISODE" ) ]] && return 0
+    ! dvd_titles | gawk -F'\t' '$3 ~ /^(movie|episode)$/ && $8 !~ /^S[0-9]+E[0-9]+/ { found = 1 } END { exit !found }'
+}
+
 # Create the jellyfin links of one by-label folder, replacing its earlier ones. The names are worked out under
 # $DVDS/jellyfin, then made in each folder of DVD_JELLYFIN, linking to the copies of its REZ.
 function jellyfin_dvd {
     local label="$1" conf title seconds type why chapters audio subs given main rv=0 dir base name n=0 nn
-    local episode folder imdb names numbers season work year
+    local chapter episode folder imdb names number numbers season work year
     # These hide the ones rip.sh may have set: media.conf sets them for this disc.
     local DISCDB FIRST_EPISODE IMDB KIND MAIN PART SEASON TITLE YEAR
     local -A known_episode=() known_movie=() known_name=() used=()
@@ -63,7 +71,7 @@ function jellyfin_dvd {
     for folder in "${!DVD_JELLYFIN[@]}"; do
         find "$DVDS/$folder" -mindepth 2 -type d -empty -delete
     done
-    if [[ -z "$TITLE" || ( "$KIND" == show && ( -z "$SEASON" || -z "$FIRST_EPISODE" ) ) ]]; then
+    if ! media_ready; then
         echo "Jellyfin needs more details, see $WORK_FOLDER/info/report.md"
         return 1
     fi
@@ -83,7 +91,8 @@ function jellyfin_dvd {
     TITLE="$(file_name "$TITLE")"
     name="$TITLE${YEAR:+ ($YEAR)}"
     if [[ "$KIND" == show ]]; then
-        dir="$DVDS/jellyfin/Shows/$name/$(printf 'Season %02d' "$((10#$SEASON))")"
+        # Without a season, as when each episode was given its number, the extras are those of the show.
+        dir="$DVDS/jellyfin/Shows/$name${SEASON:+/$(printf 'Season %02d' "$((10#$SEASON))")}"
     else
         dir="$DVDS/jellyfin/Movies/$name"
     fi
@@ -100,11 +109,20 @@ function jellyfin_dvd {
             [[ "$type" == movie && "$KIND" == show ]] && type=episode
             [[ "$type" == episode && "$KIND" != show ]] && type=movie
         fi
+        # The title for the names of extras: 03, or 03.1 for a chapter of it.
+        chapter="${title#"${title%%.*}"}"
+        number="$(printf "$nn" "$((10#${title%%.*}))")$chapter"
         case "$type" in
             # Trailers are not transcoded, and a copy made before is not linked.
             skip|trailer) continue ;;
             episode)
-                if [[ -n "$DISCDB" ]]; then
+                if [[ "$given" =~ ^S([0-9]+)E([0-9]+)(-E([0-9]+))?\ *(.*)$ ]]; then
+                    # The user gave its number, as S01E14 or S01E01-E02, and perhaps its name.
+                    season="${BASH_REMATCH[1]}" numbers=("${BASH_REMATCH[2]}" ${BASH_REMATCH[4]})
+                    work="$(file_name "${BASH_REMATCH[5]}")"
+                    [[ -z "$work" ]] && work="$(file_name "$(gawk -F'\t' -v s="$((10#$season))" \
+                        -v e="$((10#${numbers[0]}))" '$1 == s && $2 == e { print $3 }' "${names:-/dev/null}")")"
+                elif [[ -n "$DISCDB" ]]; then
                     season="${known_episode[$title]%% *}" work="${known_name[$title]}"
                     numbers=($(grep -oE '[0-9]+' <<<"${known_episode[$title]#* }"))
                 else
@@ -115,7 +133,7 @@ function jellyfin_dvd {
                     (( ++n ))
                 fi
                 if [[ -z "$season" ]]; then
-                    base="$dir/extras/$(printf 'Unknown episode %02d' "$title")"
+                    base="$dir/extras/$(printf 'Unknown episode %02d%s' "$((10#${title%%.*}))" "$chapter")"
                 else
                     base="$DVDS/jellyfin/Shows/$name/$(printf 'Season %02d/%s S%02dE%02d' \
                         "$((10#$season))" "$TITLE" "$((10#$season))" "$((10#${numbers[0]}))")"
@@ -128,14 +146,14 @@ function jellyfin_dvd {
                 [[ "$title" == "$main" ]] && work="$name"
                 [[ "$given" != - ]] && work="$(file_name "$given")"
                 # Another movie without a name, or another version of one.
-                base="${dir%/Season *}/extras/$(printf "Movie $nn" "$title")"
+                base="${dir%/Season *}/extras/Movie $number"
                 if [[ -n "$work" && -z "${used[$work]}" ]]; then
                     base="$DVDS/jellyfin/Movies/$work/$work" used[$work]=1
                     # One part of a movie on several discs. Jellyfin plays the parts in order.
                     [[ "$title" == "$main" && -n "$PART" && "$work" == "$name" ]] && base+=" - part$((10#$PART))"
                 fi ;;
-            audio-only) base="$dir/extras/$(printf "Audio only $nn" "$title")" ;;
-            *)          base="$dir/extras/$(printf "Extra $nn" "$title")" ;;
+            audio-only) base="$dir/extras/Audio only $number" ;;
+            *)          base="$dir/extras/Extra $number" ;;
         esac
         if [[ "$type" != @(movie|episode) ]]; then
             [[ "$given" == - && -n "${known_name[$title]}" ]] && given="${known_name[$title]}"

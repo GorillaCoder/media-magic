@@ -214,7 +214,7 @@ function copy_dvd {
 # The titles whose damage changes are transcoded again.   repair_dvd DISC
 function repair_dvd {
     local areas before bin="$WORK_FOLDER/bin/$DVD_ID/VIDEO_TS" disc="$1" log rv set tmp="$WORK_FOLDER/repair"
-    local file first last rez title what
+    local chapter file first last rez title what
     command -v dvdbackup >/dev/null || { echo "Missing dvdbackup: sudo apt install dvdbackup"; return 1; }
     before="$(cat "$INFO/damage.tsv")"
     areas="$(cat "$INFO/skipped.tsv")"
@@ -250,8 +250,12 @@ function repair_dvd {
     # A title whose damage changed was transcoded with zeros: do it again.
     for title in $(gawk -F'\t' 'FILENAME == ARGV[1] { now[$1] = $2; next } now[$1] != $2 { print $1 }' \
             <(cat "$INFO/damage.tsv" 2>/dev/null) <(echo "$before")); do
-        for rez in $DVD_REZ; do
-            rm -f "$(transcoded_file "$rez" "$DVD_LABEL" "$title")"
+        # And its chapters chosen on their own, as 3.1, and the copies split out of it.
+        for chapter in "$title" $(gawk -F'\t' -v t="$title." 'index($1, t) == 1 { print $1 }' "$INFO/titles.tsv"); do
+            [[ "$chapter" == *.* ]] && rm -f "$(split_file "$DVD_LABEL" "$chapter")"
+            for rez in $DVD_REZ; do
+                rm -f "$(transcoded_file "$rez" "$DVD_LABEL" "$chapter")"
+            done
         done
     done
     tell_damage
